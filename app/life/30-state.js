@@ -7,6 +7,9 @@ L.BILL=900;
 L.KEY='emberwatch.life.v1';
 L.hooks={say:()=>{},log:()=>{},changed:()=>{},sound:()=>{}};
 L.setWorld=w=>{ W=w; }; L.state=()=>S; L.setState=s=>{ S=s; };
+// What was added to a life after some had already begun. An older save grows
+// these the first time it is opened.
+L.grow=()=>{ const add={crew:[],carts:[],sway:{},spite:{},mask:null,hand:'fists',brews:{},beetles:[],deep:0,fell:null,story:{},marks:{},warrants:null}; for(const k in add)if(S[k]===undefined)S[k]=add[k]; return S; };
 L.newLife=(seed,heir)=>{
   S={v:1,seed:seed>>>0,day:1,tick:0,watch:0,coin:14,spent:0,earned:0,
     debt:{amt:L.BILL,due:5,missed:0,paid:0},
@@ -20,12 +23,12 @@ L.newLife=(seed,heir)=>{
     grafts:{},runes:{},spells:{},spoken:0,ready:null,clues:{},
     slag:0,rumours:[],log:[],counts:{fish:0,houses:0,graves:0,jobs:0,sold:0,dice:0,leaf:0,shops:0},best:{fish:null},
     mate:null,seat:false,over:null,heir:heir||0,flags:{}};
-  L.market.begin();
+  L.grow(); L.market.begin();
   L.note('You died on the north road, in the rain, and the Cold Assay brought you back. They have sent the bill: '+L.BILL+' cinders, first reckoning on day 5.');
   return S;
 };
 L.save=()=>{ if(!S)return; try{ localStorage.setItem(L.KEY,JSON.stringify(S)); }catch{} };
-L.load=()=>{ try{ const raw=JSON.parse(localStorage.getItem(L.KEY)||'null'); if(raw&&raw.v===1&&raw.sat&&raw.mk){ S=raw; return true; } }catch{} return false; };
+L.load=()=>{ try{ const raw=JSON.parse(localStorage.getItem(L.KEY)||'null'); if(raw&&raw.v===1&&raw.sat&&raw.mk){ S=raw; L.grow(); return true; } }catch{} return false; };
 L.wipe=()=>{ S=null; try{ localStorage.removeItem(L.KEY); }catch{} };
 L.say=(m,ms)=>L.hooks.say(m,ms);
 L.note=m=>{ S.log.unshift({d:S.day,m}); if(S.log.length>60)S.log.length=60; L.hooks.log(m); };
@@ -39,7 +42,7 @@ L.pay=(n,why)=>{ n=Math.round(n); if(n>S.coin)return false; S.coin-=n; S.spent+=
 L.has=(id,n=1)=>(S.sat[id]||0)>=n;
 L.count=id=>S.sat[id]||0;
 L.load_=()=>{ let w=0; for(const id in S.sat){ const it=L.item(id); if(it)w+=it.wt*S.sat[id]; } return w; };
-L.capacity=()=>{ let c=24; if(L.has('satchel'))c+=8; if(S.grafts.mouth==='gullet')c+=10; if(S.grafts.legs==='mothlegs')c*=.67; return Math.round(c); };
+L.capacity=()=>{ let c=24; if(L.has('satchel'))c+=8; if(S.grafts.mouth==='gullet')c+=10; if(S.grafts.legs==='mothlegs')c*=.67; if(L.marks.perk(20))c+=6; return Math.round(c); };
 L.room=id=>{ const it=L.item(id); return Math.max(0,Math.floor((L.capacity()-L.load_()+1e-6)/Math.max(.01,it.wt))); };
 L.give=(id,n=1,opt={})=>{ const it=L.item(id); if(!it||n<=0)return 0; const take=opt.force?n:Math.min(n,L.room(id)); if(take<=0)return 0;
   const had=S.sat[id]||0; S.sat[id]=had+take;
@@ -50,16 +53,16 @@ L.isHot=id=>{ const it=L.item(id); return !!(it.hot||it.cat==='loot'||it.cat==='
 L.hotHeld=()=>Object.keys(S.sat).filter(L.isHot);
 // ---- standing with a resident, and through them with the people they know
 L.standing=name=>S.standing[name]||0;
-L.like=(name,by,why)=>{ if(!name)return 0; if(by>0&&S.grafts.mouth==='tongue')by*=.5; const v=L.clamp((S.standing[name]||0)+by,-100,100); S.standing[name]=Math.round(v*10)/10; L.hooks.changed('like',name,by,why); return v; };
+L.like=(name,by,why)=>{ if(!name)return 0; if(by>0&&S.grafts.mouth==='tongue')by*=.5; if(by>0&&S.mask&&L.MASKS[S.mask].like)by*=L.MASKS[S.mask].like; const v=L.clamp((S.standing[name]||0)+by,-100,100); S.standing[name]=Math.round(v*10)/10; L.hooks.changed('like',name,by,why); return v; };
 L.likeKin=(name,by)=>{ for(const tie of (W.ties?W.ties(name):[]))L.like(tie.name,tie.kind==='a rival'?-by*.5:by,'kin'); };
 // ---- trouble
 L.heat=ward=>S.heat[ward]||0;
-L.wanted=(ward,by)=>{ if(!ward)return 0; const v=L.clamp((S.heat[ward]||0)+by*(by>0?L.wardOf(ward).watch:1),0,100); S.heat[ward]=v; L.hooks.changed('heat',ward,by); return v; };
-L.taint=by=>{ S.taint=L.clamp(S.taint+by,0,100); };
+L.wanted=(ward,by)=>{ if(!ward)return 0; if(by>0){ if(S.mask)by*=L.MASKS[S.mask].heat; if(by>4)L.say_.raise(ward,-by*.16); } const v=L.clamp((S.heat[ward]||0)+by*(by>0?L.wardOf(ward).watch:1),0,100); S.heat[ward]=v; L.hooks.changed('heat',ward,by); return v; };
+L.taint=by=>{ if(by<0&&S.flags.kept)by*=2; S.taint=L.clamp(S.taint+by,0,100); };
 L.strange=()=>{ let v=0; for(const k in S.grafts)v+=L.GRAFTS[S.grafts[k]].strange; return Math.min(100,v+S.taint*.35); };
 L.graft=id=>Object.values(S.grafts).includes(id);
 // ---- the body
-L.bloodMax=()=>100-(S.bloodCut||0)+(L.graft('boneplate')?40:0);
+L.bloodMax=()=>100-(S.bloodCut||0)+(L.graft('boneplate')?40:0)+(L.marks.perk(12)?10:0);
 L.heal=n=>{ S.blood=L.clamp(S.blood+n,0,L.bloodMax()); };
 L.hurt=(n,why)=>{ S.blood-=n; L.hooks.changed('hurt',n,why);
   if(S.blood<=0&&L.graft('secondheart')&&S.flags.heartDay!==S.day){ S.flags.heartDay=S.day; S.blood=35; L.say('The first heart stops. The other one clears its throat and carries on.',5200); }

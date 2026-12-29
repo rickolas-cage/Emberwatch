@@ -45,11 +45,11 @@ L.jobs=(()=>{
     J.pay=Math.round(J.pay*lift); J.due+=day; return J;
   }
   function board(id){ const b=S.board[id]; if(!b||b.day!==S.day){ const n=4, list=[]; for(let i=0;i<n;i++){ try{ const j=make(id,i); if(j&&!list.some(q=>q.title===j.title))list.push(j); }catch(e){ if(L.strict)throw e; } } S.board[id]={day:S.day,list}; } return S.board[id].list; }
-  const LIMIT=()=>3+Math.min(3,Math.floor(L.rank()/2));
+  const LIMIT=()=>3+Math.min(3,Math.floor(L.rank()/2))+(L.marks.perk(5)?1:0);
   function take(J){ if(S.jobs.length>=LIMIT())return 'full'; if(J.wt&&L.load_()+J.wt>L.capacity())return 'heavy'; if(J.kind==='name'&&!L.has('belljar'))L.give('belljar',1,{force:true});
     const b=S.board[J.board]; if(b)b.list=b.list.filter(q=>q.id!==J.id); S.jobs.push(J); L.hooks.changed('job',J); return 'ok'; }
   const boardOf=id=>BOARDS[id];
-  function finish(J,extra=''){ S.jobs=S.jobs.filter(q=>q.id!==J.id); S.kept++; S.counts.jobs++; L.earn(J.pay,'work'); const B=BOARDS[J.board]; S.done[J.board]=(S.done[J.board]||0)+1; if(B.who&&J.rep)L.like(B.who,J.rep*.6,'work'); if(J.board==='way')L.taint(-1.5); L.hooks.sound('coin'); L.say(J.title+': done. '+L.money(J.pay)+'.'+extra,5200); L.note('Paid '+L.money(J.pay)+': '+J.title.charAt(0).toLowerCase()+J.title.slice(1)+'.'); L.hooks.changed('job',J); }
+  function finish(J,extra=''){ if(L.say_.of(J.ward)>=60)J.pay=Math.round(J.pay*1.15); if(L.marks.perk(28))J.pay=Math.round(J.pay*1.1); L.say_.raise(J.ward,3); if(J.kind==='flowers')S.counts.flowers=(S.counts.flowers||0)+1; S.jobs=S.jobs.filter(q=>q.id!==J.id); S.kept++; S.counts.jobs++; L.earn(J.pay,'work'); const B=BOARDS[J.board]; S.done[J.board]=(S.done[J.board]||0)+1; if(B.who&&J.rep)L.like(B.who,J.rep*.6,'work'); if(J.board==='way')L.taint(-1.5); L.hooks.sound('coin'); L.say(J.title+': done. '+L.money(J.pay)+'.'+extra,5200); L.note('Paid '+L.money(J.pay)+': '+J.title.charAt(0).toLowerCase()+J.title.slice(1)+'.'); L.hooks.changed('job',J); }
   function drop(J,why){ S.jobs=S.jobs.filter(q=>q.id!==J.id); S.broken++; L.like(BOARDS[J.board].who,-6,'broken'); L.note((why==='late'?'Too late: ':'Given up: ')+J.title.charAt(0).toLowerCase()+J.title.slice(1)+'.'); L.hooks.changed('job',J); }
   // The world says what happened; the jobs listen.
   function did(what,d={}){

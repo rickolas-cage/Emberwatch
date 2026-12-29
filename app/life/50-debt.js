@@ -1,6 +1,6 @@
 // ---- what you owe the Cold Assay ------------------------------------------------
 L.debt=(()=>{
-  const rate=()=>L.graft('debtknot')?.0125:.025;
+  const rate=()=>(L.graft('debtknot')?.0125:.025)*(L.crew.has('clerk')?.7:1);
   const EVERY=4;
   const least=()=>Math.min(S.debt.amt,Math.max(25,Math.ceil(S.debt.amt*.12)));
   const credit=()=>Math.max(0,Math.round(150+Math.max(0,L.worth()+S.debt.amt)*.45-S.debt.amt));
@@ -23,6 +23,6 @@ L.debt=(()=>{
     S.over={why:'debt',day:S.day}; L.note('Third reckoning missed, and nothing left to take but what they lent you.'); return 'over';
   }
   // Dying costs what they think you can pay.
-  const deathBill=()=>Math.round(120+S.deaths*40+Math.max(0,L.worth())*.035);
+  const deathBill=()=>Math.round((120+S.deaths*40+Math.max(0,L.worth())*.035)*(S.flags.torn?.5:1)*(L.marks.perk(36)?.5:1));
   return {rate,least:()=>S.debt.least||least(),credit,pay,borrow,owe,morning,deathBill,EVERY};
 })();

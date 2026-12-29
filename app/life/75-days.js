@@ -11,9 +11,10 @@ L.days=(()=>{
   function morning(){
     S.day++;
     if(S.slagSpent){ const w=W.wardHere?W.wardHere():'Cinder Market'; L.wanted(w,Math.min(40,8+S.slagSpent*.08)); L.note('The cinders you spent yesterday were ash by the bell. People have begun to compare descriptions.'); S.slagSpent=0; } if(S.slag){ S.coin=Math.max(0,S.coin-S.slag); S.slag=0; }
-    for(const w in S.heat){ S.heat[w]=Math.max(0,S.heat[w]-(9+(L.property.wardCount(w)>=10?6:0))); if(!S.heat[w])delete S.heat[w]; }
+    for(const w in S.heat){ S.heat[w]=Math.max(0,S.heat[w]-(9+(L.property.wardCount(w)>=10?6:0))*(S.flags.badge?2:1)); if(!S.heat[w])delete S.heat[w]; }
     if(Object.keys(S.deeds).some(k=>S.deeds[k].mode==='live'&&S.deeds[k].up?.shrine))L.taint(-3); else L.taint(-.6);
-    L.market.night(); L.property.morning(); L.jobs.morning();
+    L.market.night(); L.property.morning(); L.crew.morning(); L.carts.morning(); L.say_.morning(); L.story.morning(); L.jobs.morning();
+    const cal=L.calendar(S.day); if(cal.bones){ S.graves={}; S.toller=2; } if(S.flags.quiet)S.toller=0; if(cal.name)L.note(cal.name+'. '+cal.text);
     if(S.mate)mate();
     if(S.lodge&&S.lodge.kind==='rent'&&S.lodge.until<S.day)S.lodge=null;
     const took=L.debt.morning();

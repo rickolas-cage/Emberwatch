@@ -85,20 +85,20 @@ L.market=(()=>{
   const x=id=>S.mk.x[key(id)]||0;
   // The Assay and the fishwives do not pay for yesterday.
   const fresh=id=>{ const it=L.item(id), a=S.age[id]||0; return it.cat==='fish'?Math.max(.12,1-.3*a):it.cat==='organ'?Math.max(.15,1-.22*a):1; };
-  const value=id=>{ const it=L.item(id); if(!it)return 0; if(it.cat==='tool')return (it.price||0)*.5; const own=L.GOODS[id]?0:(L.unit(S.seed,S.day,id)-.5)*.16; return it.base*Math.exp(x(id)+own); };
+  const value=id=>{ const it=L.item(id); if(!it)return 0; if(it.cat==='mask'||it.cat==='brew')return it.base*.7; if(it.cat==='tool')return (it.price||0)*.5; const own=L.GOODS[id]?0:(L.unit(S.seed,S.day,id)-.5)*.16; return it.base*Math.exp(x(id)+own); };
   const scrip=id=>L.SCRIP[id].base*Math.exp(S.mk.x['s_'+id]||0);
   const wardK=(ward,id)=>{ const w=L.wardOf(ward), it=L.item(id); return (w.cheap.includes(it.cat)?.83:w.dear.includes(it.cat)?1.2:1)*(1+(L.unit(S.seed,S.day,ward,it.cat)-.5)*.1); };
   // How much money it takes to move a price. The market takes you more
   // seriously as you do.
   const depth=()=>1100+S.day*30+L.rank()*1000;
-  const push=(id,signed)=>{ const k=L.SCRIP[id]?'s_'+id:key(id); if(k.startsWith('c_'))signed*=k==='c_fish'?2.4:1.5;    // fewer people want a fourth pike
+  const push=(id,signed)=>{ if(['tool','mask','brew'].includes(L.item(id)?.cat))return; const k=L.SCRIP[id]?'s_'+id:key(id); if(k.startsWith('c_'))signed*=k==='c_fish'?2.4:1.5;    // fewer people want a fourth pike
     S.mk.x[k]=L.clamp((S.mk.x[k]||0)+signed*.34/(L.SCRIP[id]?depth()*3.2:depth()),-1.6,1.9); };
-  const haggle=buying=>{ let k=1; if(L.graft('tongue'))k*=buying?.9:1.1; if(!buying&&L.graft('widowhands'))k*=.9; return k; };
+  const haggle=buying=>{ let k=1; if(L.graft('tongue'))k*=buying?.9:1.1; if(!buying&&L.graft('widowhands'))k*=.9; if(!buying&&S.flags.hawk===S.tick)k*=1.1; return k; };
   // The Board is chalk: there is nobody at it to talk round.
   // What a counter asks and offers. where: a ward for a shop, 'board' for the
   // market's own. A shop keeps more of it than the board does.
-  function ask(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.ceil(it.price*haggle(true)*(1+L.heat(where)/400))); const k=where==='board'?1.04:1.10*wardK(where,id)*(1+Math.max(0,L.heat(where)-25)/250); return Math.max(1,Math.ceil(value(id)*k*(where==='board'?1:haggle(true)))); }
-  function offer(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.floor((it.price||0)*.35)); const k=where==='board'?.96:.87*wardK(where,id)*(1-Math.max(0,L.heat(where)-25)/300); return Math.max(0,Math.floor(value(id)*fresh(id)*k*(where==='board'?1:haggle(false)))); }
+  function ask(id,where){ const it=L.item(id); if(it.cat==='tool'||it.cat==='mask')return Math.max(1,Math.ceil(it.price*haggle(true)*(1+L.heat(where)/400))); const fair=L.calendar(S.day).fair, k=where==='board'?(fair?1.005:1.04):1.10*wardK(where,id)*(1+Math.max(0,L.heat(where)-25)/250); return Math.max(1,Math.ceil(value(id)*k*(where==='board'?1:haggle(true)))); }
+  function offer(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.floor((it.price||0)*.35)); const fair=L.calendar(S.day).fair, k=where==='board'?(fair?.995:.96):.87*wardK(where,id)*(1-Math.max(0,L.heat(where)-25)/300); return Math.max(0,Math.floor(value(id)*fresh(id)*k*(where==='board'?1:haggle(false)))); }
   function buy(id,n,where){ let got=0,spent=0; for(let i=0;i<n;i++){ const p=ask(id,where); if(p>S.coin||L.room(id)<1)break; if(!L.pay(p,'goods'))break; L.give(id,1); got++; spent+=p; if(L.item(id).cat!=='tool')push(id,p); } return {got,spent}; }
   function sell(id,n,where,cap=Infinity){ let sold=0,made=0; for(let i=0;i<n;i++){ if(!L.has(id))break; const p=offer(id,where); if(made+p>cap)break; L.take(id); sold++; made+=p; push(id,-p); } if(made)L.earn(made,'goods'); S.counts.sold+=sold; return {sold,made}; }
   function buyScrip(id,n){ let got=0,spent=0; for(let i=0;i<n;i++){ const p=Math.ceil(scrip(id)*1.02); if(!L.pay(p,'scrip'))break; got++; spent+=p; push(id,p); } if(got){ S.cost[id]=((S.cost[id]||0)*(S.scrip[id]||0)+spent)/((S.scrip[id]||0)+got); S.scrip[id]=(S.scrip[id]||0)+got; } return {got,spent}; }

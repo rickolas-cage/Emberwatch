@@ -35,7 +35,7 @@ L.property=(()=>{
   function sell(k){ if(!owned(k))return 0; const v=Math.round(value(k)*.92), D=S.deeds[k]; for(const id in D.stash)S.stash[id]=(S.stash[id]||0)+D.stash[id]; lose(k); L.earn(v,'deed'); L.note('You sold '+name(k)+' for '+L.money(v)+'.'); return v; }
   function lose(k){ delete S.deeds[k]; if(S.home===k)S.home=null; }
   // Turning people out of their house so you can live in it.
-  function evict(k){ const D=S.deeds[k], d=door(k); D.mode='live'; D.evicted=true; if(!S.home||S.deeds[S.home]===undefined)S.home=k; L.taint(4); L.wanted(d.ward,6); for(const n of (W.householdNames?W.householdNames(k):[])){ L.like(n,-60,'evicted'); L.likeKin(n,-12); } L.note('You turned the household out of '+name(k)+'. They were quick about it. They had done it before.'); }
+  function evict(k){ const D=S.deeds[k], d=door(k); D.mode='live'; D.evicted=true; if(!S.home||S.deeds[S.home]===undefined)S.home=k; L.taint(4); L.wanted(d.ward,6); L.say_.raise(d.ward,-10); for(const n of (W.householdNames?W.householdNames(k):[])){ L.like(n,-60,'evicted'); L.likeKin(n,-12); } L.note('You turned the household out of '+name(k)+'. They were quick about it. They had done it before.'); }
   function setRent(k,v){ const D=S.deeds[k]; D.rent=L.clamp(v,.5,2.5); }
   function upgrade(k,u){ const U=UPGRADES[u], D=S.deeds[k], have=D.up[u]||0; if(U.max?have>=U.max:have)return 'have'; if(!L.pay(U.price,'house'))return 'poor'; D.up[u]=U.max?have+1:true; return 'ok'; }
   const room=k=>(S.deeds[k]?.up?.chest?120:40);
@@ -57,14 +57,15 @@ L.property=(()=>{
         if(D.mode==='thumb'&&r()<.12){ L.wanted(d.ward,14); L.note('Somebody at '+name(k)+' has brought their own scale.'); }
         if(D.mode==='fence'){ const got=fenceStash(k); if(got)L.note(L.cap(name(k))+' moved some of what was in the back: '+L.money(got)+'.'); if(r()<.07){ L.wanted(d.ward,18); L.note('Northwatch looked round '+name(k)+' twice.'); } }
         shops+=t; }
+      if(D.up.cabinet){ const kinds=Object.keys(D.stash).filter(id=>['relic','fish'].includes(L.item(id).cat)).length; if(kinds){ const v=Math.round(kinds*(3+L.rank()*1.4)); L.earn(v,'cabinet'); L.note('People came to look in your cabinet: '+L.money(v)+'.'); } }
       if(D.up.still){ D.stash.cider=(D.stash.cider||0)+2; }
       // somebody else knows about locks too
       if((D.mode==='live'||D.mode==='empty')&&Object.keys(D.stash).length&&!S.mateGuards&&r()<(D.up.lock?.006:.035)*(1.6-Math.min(1,L.wardOf(d.ward).watch))){ const ids=Object.keys(D.stash), id=L.pick(ids,r), n=Math.max(1,Math.ceil(D.stash[id]*.6)); D.stash[id]-=n; if(D.stash[id]<=0)delete D.stash[id]; L.note('Someone has been in '+name(k)+'. They took '+(n>1?n+' × ':'')+L.item(id).name+' and washed a cup.'); }
     }
     // Every seventh morning the Great Hall wants its share of what you own. What
     // you cannot pay the Assay pays for you, which is how it gets its customers.
-    if(S.day%7===0){ let v=0; for(const k of Object.keys(S.deeds))v+=value(k); const levy=Math.round(v*LEVY); if(levy>=5){ const had=Math.min(S.coin,levy); L.pay(had,'levy'); const short=levy-had; if(short>0){ L.debt.owe(short); L.note('The Great Hall’s levy on your doors was '+L.money(levy)+'. You were '+L.coin(short)+' short. The Cold Assay has kindly covered it.'); } else L.note('The Great Hall took its levy on your doors: '+L.money(levy)+'.'); } }
-    const total=Math.round(rents+shops); if(total>0){ L.earn(total,'property'); L.note((rents?'Rents '+L.money(rents):'')+(rents&&shops?', ':'')+(shops?(rents?'takings ':'Takings ')+L.money(shops):'')+'.'); }
+    if(S.day%7===0){ let v=0; for(const k of Object.keys(S.deeds))v+=value(k); const levy=Math.round(v*LEVY*(L.crew.has('clerk')?.67:1)); if(levy>=5){ const had=Math.min(S.coin,levy); L.pay(had,'levy'); const short=levy-had; if(short>0){ L.debt.owe(short); L.note('The Great Hall’s levy on your doors was '+L.money(levy)+'. You were '+L.coin(short)+' short. The Cold Assay has kindly covered it.'); } else L.note('The Great Hall took its levy on your doors: '+L.money(levy)+'.'); } }
+    const total=Math.round((rents+shops)*(L.crew.has('muscle')?1.1:1)); if(total>0){ L.earn(total,'property'); L.note((rents?'Rents '+L.money(rents):'')+(rents&&shops?', ':'')+(shops?(rents?'takings ':'Takings ')+L.money(shops):'')+'.'); }
     return {rents,shops,count};
   }
   function fenceStash(k){ const D=S.deeds[k]; let made=0,n=0; for(const id of Object.keys(D.stash)){ if(!L.isHot(id)&&L.item(id).cat!=='relic')continue; while(D.stash[id]>0&&n<6){ const p=Math.round(L.market.value(id)*.72); D.stash[id]--; n++; made+=p; } if(!D.stash[id])delete D.stash[id]; } if(made)L.earn(made,'front'); return made; }
