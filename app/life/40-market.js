@@ -54,6 +54,8 @@ L.market=(()=>{
     for(const id of TABLE())S.mk.x[id]=L.gauss(r)*volOf(id)*1.3;
     for(const id in L.SCRIP)S.mk.x['s_'+id]=L.gauss(r)*.18;
     for(const w in L.WARDS)S.mk.ward[w]=L.gauss(r)*.08;
+    // the fortnight before you got here
+    for(let i=0;i<11;i++){ record(); for(const id of TABLE())S.mk.x[id]=S.mk.x[id]*.8+L.gauss(r)*volOf(id); for(const id in L.SCRIP)S.mk.x['s_'+id]=L.clamp(S.mk.x['s_'+id]*.93+L.gauss(r)*L.SCRIP[id].vol,-1,1); }
     rollNext(); record();
   }
   function record(){ for(const id in S.mk.x){ const h=S.mk.hist[id]||(S.mk.hist[id]=[]); h.push(Math.round(S.mk.x[id]*1000)/1000); if(h.length>16)h.shift(); } }

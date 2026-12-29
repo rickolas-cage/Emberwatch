@@ -310,7 +310,9 @@ function bareWorld(html) {
 // game's 8 (r114 audit). Variant lamps now join the base budget through
 // EMBER.addLamp, and nothing is injected but the layer itself.
 
-const base = fs.readFileSync(BASE, 'utf8');
+// The variants are the city with a layer of their own, so the life layer comes
+// out of the copy they are built on.
+const base = require('../tools/build-life.js').strip(fs.readFileSync(BASE, 'utf8'));
 const rev = (base.match(/revision:'(r\d+)'/) || [])[1] || 'unknown';
 let built = 0;
 
