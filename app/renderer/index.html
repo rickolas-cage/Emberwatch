@@ -5500,28 +5500,38 @@ function kitAt(x,y,z,ry=0){
       kit.turned('dark',[[s*.86,0],[s*.86,s*.07],[s*.42,s*.36],[s*.2,s*.46],[s*.2,s*.58],[0,s*.66]],4,lx,ly+s*.12+h,lz,{phase:Math.PI/4+(o.r?o.r[1]:0),facet:true});
       if(o.ring!==false)kit.box('dark',s*.3,s*.06,s*.06,lx,ly+h+s*.95,lz).box('dark',s*.05,s*.22,s*.05,lx-s*.13,ly+h+s*.84,lz).box('dark',s*.05,s*.22,s*.05,lx+s*.13,ly+h+s*.84,lz);
       return kit; },
-    done(){ for(const k in parts){ const m=parts[k]; if(!m.idx.length)continue; const g=new THREE.BufferGeometry();
+    parts, done(){ for(const k in parts){ const m=parts[k]; if(!m.idx.length)continue; const g=new THREE.BufferGeometry();
         g.setAttribute('position',new THREE.Float32BufferAttribute(m.pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(m.nor,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(m.uv,2)); g.setIndex(m.idx); collect(k,g); } }
   };
   return kit;
 }
+// The same small thing many times over: built once at the origin, then set
+// down by copying it. A city has twelve hundred door lanterns.
+const KIT_STAMPS=new Map();
+function kitStamp(id,build,x,y,z,ry=0){
+  let parts=KIT_STAMPS.get(id); if(!parts){ const b=kitAt(0,0,0); build(b); KIT_STAMPS.set(id,parts=Object.entries(b.parts).filter(([,m])=>m.idx.length).map(([k,m])=>[k,new Float32Array(m.pos),new Float32Array(m.nor),new Float32Array(m.uv),new Uint16Array(m.idx)])); }
+  const co=Math.cos(ry), si=Math.sin(ry);
+  for(const [k,P,N,U,I] of parts){ const p=new Float32Array(P.length), n=new Float32Array(N.length);
+    for(let i=0;i<P.length;i+=3){ p[i]=x+P[i]*co+P[i+2]*si; p[i+1]=y+P[i+1]; p[i+2]=z-P[i]*si+P[i+2]*co; n[i]=N[i]*co+N[i+2]*si; n[i+1]=N[i+1]; n[i+2]=-N[i]*si+N[i+2]*co; }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3)); g.setAttribute('normal',new THREE.BufferAttribute(n,3)); g.setAttribute('uv',new THREE.BufferAttribute(U.slice(),2)); g.setIndex(new THREE.BufferAttribute(I.slice(),1)); collect(k,g); }
+}
 // A coopered barrel: staves swelling to the middle, four hoops, and a head set
 // down inside the rim. `open` leaves it full of water to the brim.
 function kitBarrel(x,y,z,r,h,open=false){
-  const b=kitAt(x,y,z), q=v=>r*(.83+.17*Math.sin(Math.PI*v)), seg=12;
-  b.turned('wood',[[q(0),0],[q(.25),h*.25],[q(.5),h*.5],[q(.75),h*.75],[q(1),h],[q(1)-r*.1,h],[q(1)-r*.12,h-.05],[0,h-.05]],seg,0,0,0,{rep:Math.max(1,Math.round(r*4.4)),phase:kitHash(x,z)*6});
-  for(const v of[.07,.3,.7,.93])b.turned('dark',[[q(v-.025)+.012,h*v-.024],[q(v+.025)+.012,h*v+.024]],seg,0,0,0,{phase:kitHash(x,z)*6});
-  if(open)b.turned('slate',[[r*.72,0],[0,.004]],seg,0,h-.09,0); b.done();
+  kitStamp('barrel'+[r,h,open],b=>{ const q=v=>r*(.83+.17*Math.sin(Math.PI*v)), seg=12;
+  b.turned('wood',[[q(0),0],[q(.25),h*.25],[q(.5),h*.5],[q(.75),h*.75],[q(1),h],[q(1)-r*.1,h],[q(1)-r*.12,h-.05],[0,h-.05]],seg,0,0,0,{rep:Math.max(1,Math.round(r*4.4))});
+  for(const v of[.07,.3,.7,.93])b.turned('dark',[[q(v-.025)+.012,h*v-.024],[q(v+.025)+.012,h*v+.024]],seg,0,0,0);
+  if(open)b.turned('slate',[[r*.72,0],[0,.004]],seg,0,h-.09,0); },x,y,z,kitHash(x,z)*6);
 }
 // A crate: planked sides held in a frame of battens, with a brace across each.
 function kitCrate(x,y,z,s,ry,o={}){
-  const b=kitAt(x,y,z,ry), t=s*.1, q=s/2-t/2, h=o.h||s;
+  s=Math.round(s*25)/25; kitStamp('crate'+[s,o.h],b=>{ const t=s*.1, q=s/2-t/2, h=o.h||s;
   b.box('wood',s-t*.9,h-t*.6,s-t*.9,0,h/2,0,{skip:[3]});
   for(const i of[-1,1])for(const j of[-1,1])b.box('wood',t,h,t,i*q,h/2,j*q,{skip:[3]});
   for(const v of[t/2,h-t/2])for(const i of[-1,1])b.box('wood',s-t*2,t,t*.8,0,v,i*q,{skip:[0,1]}).box('wood',t*.8,t,s-t*2,i*q,v,0,{skip:[4,5]});
   const lean=Math.atan2(h-t*2,s-t*2), l=Math.hypot(h-t*2,s-t*2);
   for(const i of[-1,1])b.box('wood',l,t*.85,t*.5,0,h/2,i*(q+t*.05),{r:[0,0,i*lean],skip:[0,1]}).box('wood',t*.5,t*.85,l,i*(q+t*.05),h/2,0,{r:[i*lean,0,0],skip:[4,5]});
-  b.done();
+  },x,y,z,ry);
 }
 // A filled sack, slumped on its own weight and tied at the neck.
 function kitSack(x,y,z,r,h,key='sacking',o={}){
@@ -5531,20 +5541,20 @@ function kitSack(x,y,z,r,h,key='sacking',o={}){
 }
 // Three splayed legs, a rail between them, and a dished round seat.
 function kitStool(x,y,z,h=.52,r=.24){
-  const b=kitAt(x,y,z,kitHash(x,z)*6);
+  kitStamp('stool'+[h,r],b=>{
   for(let i=0;i<3;i++){ const a=i/3*Math.PI*2; b.turned('wood',[[.024,0,Math.sin(a)*r*.98,Math.cos(a)*r*.98],[.031,h*.5,Math.sin(a)*r*.78,Math.cos(a)*r*.78],[.026,h-.04,Math.sin(a)*r*.56,Math.cos(a)*r*.56]],5,0,0,0);
     const c=a+Math.PI/3, q=r*.41; b.box('wood',r*1.42,.032,.026,Math.sin(c)*q,h*.36,Math.cos(c)*q,{r:[0,c,0],skip:[0,1]}); }
-  b.turned('wood',[[0,h-.06],[r*.9,h-.055],[r,h-.03],[r*.98,h-.006],[r*.86,h],[0,h-.014]],10,0,0,0); b.done();
+  b.turned('wood',[[0,h-.06],[r*.9,h-.055],[r,h-.03],[r*.98,h-.006],[r*.86,h],[0,h-.014]],10,0,0,0); },x,y,z,kitHash(x,z)*6);
 }
 // A plank on two pairs of splayed legs, with a stretcher. `back` gives it a
 // slatted back along its far side.
 function kitBench(x,y,z,len,ry,o={}){
-  const b=kitAt(x,y,z,ry), h=o.h||.5, d=o.d||.38, e=len/2-.18;
+  kitStamp('bench'+[len,o.h,o.d,o.back],b=>{ const h=o.h||.5, d=o.d||.38, e=len/2-.18;
   for(const j of[-1,1])b.box('wood',len,.055,d*.485,0,h-.028,j*d*.255);
   for(const s of[-1,1]){ b.box('wood',.09,.05,d*.86,s*e,h-.08,0); for(const j of[-1,1])b.box('wood',.06,h-.07,.06,s*(e+.03),(h-.07)/2,j*d*.4,{r:[-j*.13,0,-s*.07]}); }
   b.box('wood',e*2,.045,.05,0,h*.42,0,{skip:[0,1]});
   if(o.back){ for(const s of[-1,1])b.box('wood',.06,h+.42,.05,s*(e+.03),(h+.42)/2+.04,-d*.5,{r:[-.08,0,0]}); for(const v of[.2,.36])b.box('wood',len-.1,.1,.035,0,h+v,-d*.5-v*.08,{r:[-.08,0,0]}); }
-  b.done();
+  },x,y,z,ry);
 }
 // A table: planks with a board across each end, a rail beneath and tapered
 // legs. The top's face is at `h`.
@@ -7169,7 +7179,8 @@ function onRoad(x,z,pad=0){
 // was a lit bar lying across the lintel, and its two ends stuck out through
 // the stone surround of every door in the city.
 function doorLantern(x,z,ry,accent){
-  const s=kitHash(Math.round(x),Math.round(z))<.5?-1:1, b=kitAt(x,0,z,ry); b.box('dark',.07,.2,.03,s*1.02,2.16,.02).box('dark',.035,.035,.26,s*1.02,2.2,.13).box('dark',.02,.12,.02,s*1.02,2.14,.22); b.lantern(s*1.02,1.8,.22,.17,accent,{ring:false}); b.done();
+  const s=kitHash(Math.round(x),Math.round(z))<.5?-1:1;
+  kitStamp('door'+s+accent,b=>b.box('dark',.07,.2,.03,s*1.02,2.16,.02).box('dark',.035,.035,.26,s*1.02,2.2,.13).box('dark',.02,.12,.02,s*1.02,2.14,.22).lantern(s*1.02,1.8,.22,.17,accent,{ring:false}),x,0,z,ry);
 }
 function cityHouse(x,z,w,d,stories,key='wall',ry=0,accent='amber'){
   const h=stories*2.7,co=Math.cos(ry),si=Math.sin(ry),frontX=x+si*d*.5,frontZ=z+co*d*.5;
@@ -8110,7 +8121,7 @@ function placeClutter(kind,lot,side,span,at,doorPts){
     const bale=(ax,ay,turn)=>{ const [qx,qz]=at(along+ax,out), b=kitAt(qx,ay,qz,ry+turn); b.pad('straw',.96,.46,.5,0,.23,0,{square:10,lump:(a,v)=>1+.02*Math.sin(a*9+v*30)}); for(const s of[-1,1])b.box('dark',.025,.475,.512,s*.22,.232,0); for(let i=0;i<7;i++)b.box('straw',.012,.2,.012,(kitHash(i,px)-.5)*.9,.44,(kitHash(px,i)-.5)*.46,{r:[kitHash(i,1)-.5,0,kitHash(1,i)*2-1]}); b.done(); }; bale(0,0,0); bale(.08,.46,.14); addBoxCollider(px,pz,1.0,.55,ry); }
   else if(kind==='bench'){ kitBench(px,0,pz,1.4,ry,{h:.485,d:.34,back:true}); addBoxCollider(px,pz,1.4,.38,ry);
     BENCH_SEATS.push({x:px,z:pz,y:terrainAt(px,pz)-.08,ry,taken:null,until:0}); }   // (r188) somewhere to sit at the ember watch
-  else if(kind==='tub'){ const b=kitAt(mx,0,mz,0); b.turned('wood',[[.24,0],[.31,.36],[.27,.36],[.26,.31],[0,.31]],10,0,0,0,{rep:1}); for(const v of[.09,.27])b.turned('dark',[[.247+v*.19,v-.018],[.257+v*.19,v-.016],[.257+v*.19,v+.016],[.247+v*.19,v+.018]],10,0,0,0); kitBush(b,0,.3,0,.27,h); b.done(); addCollider(px,pz,.32); }
+  else if(kind==='tub'){ const v=Math.floor(h*6)/6; kitStamp('tub'+v,b=>{ b.turned('wood',[[.24,0],[.31,.36],[.27,.36],[.26,.31],[0,.31]],10,0,0,0,{rep:1}); for(const v of[.09,.27])b.turned('dark',[[.247+v*.19,v-.018],[.257+v*.19,v-.016],[.257+v*.19,v+.016],[.247+v*.19,v+.018]],10,0,0,0); kitBush(b,0,.3,0,.27,v); },mx,0,mz,h*6); addCollider(px,pz,.32); }
   else if(kind==='washing'){ // a line between two forked props, with shirts and a sheet pegged on it
     for(const s of[-1,1]){ const [qx,qz]=at(along+s*1.1,out), b=kitAt(qx,0,qz,ry); b.box('wood',.07,1.95,.07,0,.95,0,{r:[0,0,s*-.05]}); for(const j of[-1,1])b.box('wood',.045,.22,.045,j*.05-s*-.05,1.98,0,{r:[0,0,-j*.4]}); b.done(); addCollider(qx,qz,.12); }
     const b=kitAt(px,0,pz,ry); for(let i=0;i<6;i++){ const u=(i+.5)/6*2-1; b.box('dark',.375,.014,.014,u*1.1,1.92-.1*(1-u*u),0,{r:[0,0,u*.09]}); }
@@ -74593,7 +74604,7 @@ function shopNoun(shop){ return SHOP_KINDS[shop.kind].generic.replace(/^an? /,''
 // One item of a trade's stock, at a point on a shelf or a counter. Shapes echo
 // what the stall used to lay out, but stand anywhere, at any height.
 function stockItem(kind,i,x,y,z,ry){
-  const b=kitAt(x,y,z,ry), n=i+Math.floor(kitHash(x,z)*20);
+  const n=i%6+6*Math.floor(kitHash(x,z)*4); i%=6; kitStamp(kind+n,b=>{
   if(kind==='baker'){ kitWare(b,'loaf',0,0,0,1.05,n); if(i%2)kitWare(b,'loaf',.04,.1,.02,.85,n+3); }
   else if(kind==='grocer'){ if(i%2)b.turned('sacking',[[.13,0],[.17,.05],[.16,.16],[.08,.24],[.12,.3],[0,.28]],8,0,0,0,{lump:a=>1+.06*Math.sin(a*3+n)}); else { b.box('wood',.36,.16,.3,0,.08,0,{top:[1.12,1.12],skip:[2]}); for(let j=0;j<5;j++)b.turned(n%3?'foliage':'brick',[[.02,0],[.07,.04],[.06,.1],[0,.12]],6,(j%3-1)*.11,.12+(j>2?.05:0),(j%2-.5)*.13); } }
   else if(kind==='chandler'){ for(let j=0;j<3;j++)b.turned('linen',[[.038,0],[.034,.2+.07*((j+n)%3)],[0,.215+.07*((j+n)%3)]],7,(j-1)*.1,0,(j%2)*.06); if(i%3===0)b.flame(-.1,.22+.07*(n%3),0,.018,.09); }
@@ -74603,7 +74614,7 @@ function stockItem(kind,i,x,y,z,ry){
   else if(kind==='bookseller'){ kitWare(b,i%3?'upright':'books',0,0,0,1.15,n); }
   // apothecary: jars with a dark shoulder and a cork, the draught glowing in them
   else { const tall=n%3?.13:.2, g=i%2?'arcane':'amber'; b.turned(g,[[.05,.01],[.07,.03],[.07,tall],[0,tall]],8,0,0,0).turned('dark',[[.074,0],[.074,.025],[0,.025]],8,0,0,0).turned('dark',[[.074,tall],[.03,tall+.05],[.03,tall+.08],[0,tall+.08]],8,0,0,0).turned('wood',[[.026,tall+.08],[.03,tall+.12],[0,tall+.12]],6,0,0,0); }
-  b.done();
+  },x,y,z,ry);
 }
 // Counter across the middle of the room, keeper behind it, stock on the back and
 // side walls. Laid out in the room's own frame (lx across, lz toward the door)
@@ -74683,7 +74694,7 @@ function clearRooms(){
     // the room's six sides, as a signed distance outward
     const sides=[p=>p[0]-ax,p=>-p[0]-ax,p=>p[2]-bz,p=>-p[2]-bz,p=>p[1]-2.42,p=>.12-p[1]]; let cut=0;
     for(const key in bins)bins[key]=bins[key].filter(g=>{
-      g.computeBoundingBox(); const b=g.boundingBox; if(b.min.x>x+reach||b.max.x<x-reach||b.min.z>z+reach||b.max.z<z-reach||b.min.y>2.42||b.max.y<.12)return true;
+      if(!g.boundingBox)g.computeBoundingBox(); const b=g.boundingBox; if(b.min.x>x+reach||b.max.x<x-reach||b.min.z>z+reach||b.max.z<z-reach||b.min.y>2.42||b.max.y<.12)return true;
       const P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,I=g.index, out=[]; let changed=false;
       const vert=i=>{ const dx=P.getX(i)-x,dz=P.getZ(i)-z; return [dx*co-dz*si,P.getY(i),dx*si+dz*co,N.getX(i),N.getY(i),N.getZ(i),U.getX(i),U.getY(i)]; };
       for(let t=0;t<I.count;t+=3){ const tri=[vert(I.getX(t)),vert(I.getX(t+1)),vert(I.getX(t+2))];
