@@ -6177,7 +6177,7 @@ function spire(x,z,h){ const rb=1.5,rt=1.1,faces=6;
   // free of the stone instead of sitting flush in it.
   const levels=Math.max(2,Math.round(h/3));
   for(let s=1;s<=levels;s++){ const y=s*(h/(levels+1)),faceRadius=rb+(rt-rb)*(y/h);
-    for(let f=0;f<faces;f+=2){ const angle=(f/faces)*Math.PI*2+Math.PI/faces,wr=faceRadius+.05; aBox(.4,.8,.1,x+Math.cos(angle)*wr,y,z+Math.sin(angle)*wr,'arcane',angle-Math.PI/2); } }
+    for(let f=0;f<faces;f+=2){ const angle=(f/faces)*Math.PI*2+Math.PI/faces,wr=faceRadius+.05; aBox(.4,.8,.1,x+Math.cos(angle)*wr,y,z+Math.sin(angle)*wr,'violetpane',angle-Math.PI/2); } }
   addCollider(x,z,rb); }
 
 // The Cathedral of Hours (r144). Its bells turn the watches. It was a 12 x 22
@@ -7339,7 +7339,7 @@ function castleRange(x,z,w,d,ry,kind){
     for(const side of[-1,1]){ const bx=x+ox*co+side*(d*.5+.3)*si,bz=z-ox*si+side*(d*.5+.3)*co;
       aBox(.85,h*.84,1.0,bx,h*.42,bz,'stone',ry);
       const wx=x+ox*co+side*(d*.5+.06)*si,wz=z-ox*si+side*(d*.5+.06)*co;
-      aBox(.5,2.3,.12,wx,h*.56,wz,'arcane',ry); } }
+      aBox(.5,2.3,.12,wx,h*.56,wz,'violetpane',ry); } }
   if(kind==='chapel'){ aCyl(.9,1.1,5.5,6,x,h+5.2,z,'stone'); aCone(1.5,3.4,6,x,h+9.6,z,'slate'); }
   addBoxCollider(x,z,w,d,ry);
 }
