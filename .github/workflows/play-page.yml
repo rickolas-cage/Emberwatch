@@ -1,0 +1,59 @@
+# The game as a web page, on GitHub Pages: app/renderer/index.html and nothing
+# else, so the page is always the newest revision.
+#
+# Runs when the game file changes on main, or by hand. It needs Pages turned on
+# once: Settings > Pages > Source: GitHub Actions. Until then it does nothing.
+name: Play page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/renderer/index.html
+      - .github/workflows/play-page.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: play-page
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      type: ${{ steps.pages.outputs.type }}
+    steps:
+      - name: Is Pages turned on
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null) || type=off
+          echo "type=$type" >> "$GITHUB_OUTPUT"
+          if [ "$type" != workflow ]; then
+            echo "::notice::Pages is not set to deploy from GitHub Actions yet, so nothing was published."
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.type == 'workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: app/renderer
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: app/renderer
+      - uses: actions/deploy-pages@v4
+        id: deploy

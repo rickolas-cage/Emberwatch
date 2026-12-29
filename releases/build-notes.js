@@ -6,7 +6,8 @@
 // PROJECT.md sections each session left (r132 onward), PROJECT.md's revision
 // table, and the files themselves; writes releases/manifest.json (one entry
 // per revision, oldest first), releases/notes/<tag>.md (the release text) and
-// CHANGELOG.md (all of it, newest first). releases/publish.js, run by
+// CHANGELOG.md (all of it, newest first). It also copies the live game to the
+// index.html at the top of the repository. releases/publish.js, run by
 // .github/workflows/publish-revisions.yml, turns the manifest into tags and
 // GitHub releases.
 //
@@ -190,4 +191,7 @@ const log = ['# Changelog', '',
   'Every archived revision of Emberwatch, newest first. Each is a GitHub release with the playable file attached; the text here is the same as the release notes (`releases/notes/`). Built by `node releases/build-notes.js` from the archive, CATALOG.md and PROJECT.md.', ''];
 for (const e of [...entries].reverse()) log.push(`## ${e.tag} — ${title(e)}`, '', e.notes.replace(/^### /gm, '#### '), '');
 fs.writeFileSync(path.join(root, 'CHANGELOG.md'), log.join('\n').replace(/\n{3,}/g, '\n\n'));
+// The index.html at the top of the repository is the live game, copied here so
+// it never falls behind app/renderer/index.html.
+fs.copyFileSync(path.join(root, 'app', 'renderer', 'index.html'), path.join(root, 'index.html'));
 console.log(`${entries.length} revisions: ${entries[0].tag} (${entries[0].date.slice(0, 10)}) to ${entries[entries.length - 1].tag} (${entries[entries.length - 1].date.slice(0, 10)}); ${entries.filter(e => e.dateGuessed).length} dates placed between neighbours; ${entries.filter(e => sections[e.rev]).length} with session notes, ${entries.filter(e => timeline[e.rev]).length} with timeline entries`);
