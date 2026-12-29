@@ -30,6 +30,27 @@ bill: 900 cinders. You have fourteen, two loaves and a pair of lock picks.
 - **The Northwatch** looks for you by ward, and the longer you are talked about
   the harder it looks.
 - **The Toller.** After the last bell, get indoors.
+- **Under the city.** Six grates in the street, nine courses down, cut fresh for
+  every descent: drains, an ossuary, a drowned market, the bell works, and what is
+  at the bottom. The lamp burns oil. Die there and what you carried stays there.
+- **Fighting.** Five weapons and your hands. Everything winds up before it hits, so
+  there is always time to step back. Coming up behind something counts for more.
+- **The street.** Every minute or two, out of doors, something is happening ahead: a
+  cart on its side, a cutpurse, a duel to bet on, smoke under a door, a cat with
+  somewhere to be. A pale mark hangs over it. You can always walk past.
+- **Six long errands,** of five or six parts each, from the Assay, Mother Sump, the
+  Archive, Northwatch, the Drovers' Rest and the Wayhouse. Most end in a choice, and
+  the choice stays made.
+- **Hands and carts.** Taverns have people who will work for you: cutters, runners,
+  eyes, muscle, clerks. Ferrier's Yard sends carts down four roads.
+- **Wards.** Win one over with work, doors and money and it pays you dues. Two other
+  houses are doing the same and will object.
+- **Beetles.** Buy one, feed it, race it at the Drovers' Rest.
+- **Warrants.** Three names a day on the Northwatch wall, each of them quick.
+- **The kettle.** Nine receipts, three of them known to everybody.
+- **Masks.** Six, each with its own effect on who bothers you.
+- **The week.** Market fair, Bone Night, Cup Night, Levy day.
+- **Deeds done.** Forty-two of them, and a lasting reward at five marks on the way.
 
 ## What is at stake
 
@@ -42,10 +63,15 @@ beside the throne, and it is for sale.
 
 | Key | |
 |---|---|
-| I | the ledger: satchel, work, map, prices, doors, body, signs, news |
+| I | the ledger: satchel, work, map, prices, doors, body, signs, wards, hands, deeds done, news |
 | C | crouch |
 | B | the deed of the nearest door |
 | Q / X | say the ready word / change it |
+| V / T | take a weapon out or put it away / change it |
+| Left click | swing it, or with empty hands throw an ember, which costs nerve when it lands |
+| H | bind a wound with what you carry |
+| G | throw a bottle of marsh fire |
+| R | ring the bell, once you have one |
 | E, F | everything else, as before |
 
 A life saves itself at every bell and when the window closes, in the browser's
