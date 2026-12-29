@@ -74,7 +74,7 @@ L.property=(()=>{
   function plant(k){ const D=S.deeds[k]; if((D.pots||[]).length>=(D.up.pots||0))return 'full'; if(!L.take('seed'))return 'noseed'; D.pots.push({day:S.day}); return 'ok'; }
   const ripe=k=>(S.deeds[k].pots||[]).filter(p=>S.day-p.day>=3).length;
   function harvest(k){ const D=S.deeds[k]; let n=0; const keep=[]; for(const p of D.pots){ if(S.day-p.day>=3)n+=5+Math.floor(L.unit(S.seed,k,p.day,n)*4); else keep.push(p); } D.pots=keep; if(n){ D.drying=D.drying||[]; D.drying.push({day:S.day,n}); S.counts.leaf+=n; } return n; }
-  function dried(k){ const D=S.deeds[k]; let n=0; D.drying=(D.drying||[]).filter(q=>{ if(S.day>q.day){ n+=q.n; return false; } return true; }); if(n)D.stash.emberleaf=(D.stash.emberleaf||0)+n; return n; }
+  function dried(k){ const D=S.deeds[k]; if(!D)return 0; let n=0; D.drying=(D.drying||[]).filter(q=>{ if(S.day>q.day){ n+=q.n; return false; } return true; }); if(n)D.stash.emberleaf=(D.stash.emberleaf||0)+n; return n; }
   function press(k){ const D=S.deeds[k], n=Math.floor((D.stash.emberleaf||0)/3); if(!D.up.press||!n)return 0; D.stash.emberleaf-=n*3; if(!D.stash.emberleaf)delete D.stash.emberleaf; D.stash.rosin=(D.stash.rosin||0)+n; return n; }
   return {LEVY,MODES,UPGRADES,owned,base,value,ask,name,people,rentOf,takings,buy,sell,lose,evict,setRent,upgrade,room,held,put,get,morning,repair,repairCost,plant,ripe,harvest,dried,press,wardCount};
 })();
