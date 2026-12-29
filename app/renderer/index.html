@@ -5018,8 +5018,49 @@ const TX={ground:makeTex(0x202d24,{pattern:'ground',density:.032,jitter:6,repeat
   // Last in the list on purpose: every texture draws from the one seeded
   // stream, so a new one anywhere earlier would repaint all that follow it.
   rock:makeTex(0x6a687c,{pattern:'rock',density:.008,jitter:7})};
+// ---------- masonry at its own size (r196) ----------
+// A tile covers eight metres, and at 128 pixels its courses came out 1.1 to
+// 1.4 m tall: houses looked built of toy bricks, paving was laid in slabs a
+// man and a half long, and no course height divided the tile, so there was a
+// seam at every repeat. These are the same colours painted again at twice the
+// size with courses that divide it: ashlar at half a metre, brick at a
+// quarter, shingles in half-metre rows, setts to walk on, and earth with ruts
+// and stones where the bare ground had shown a net. They are painted over
+// makeTex's pictures and not instead of them, because those draw on the
+// seeded stream and everything after them would move.
+function masonry(tex,base,kind,opt={}){
+  const S=256, cvs=document.createElement('canvas'); cvs.width=cvs.height=S; const x=cvs.getContext('2d');
+  let seed=((base*2654435761)^(kind.length*977))>>>0; const rnd=()=>{ seed=(seed+0x6d2b79f5)>>>0; let t=seed; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; }, r=(a,b)=>a+(b-a)*rnd();
+  const rect=(px,py,w,h,d)=>{ x.fillStyle=shade(base,d); const u=((px%S)+S)%S; x.fillRect(u,py,w,h); if(u+w>S)x.fillRect(u-S,py,w,h); };
+  // widths across a course that add up to the tile
+  const widths=(lo,hi)=>{ const w=[]; let sum=0; while(sum<S){ let q=Math.round(r(lo,hi)/2)*2; if(S-sum-q<lo)q=S-sum; w.push(q); sum+=q; } return w; };
+  if(kind==='stone'||kind==='rubble'){ // squared blocks, each with a lit top edge and a worn corner or two
+    rect(0,0,S,S,-36); const rows=kind==='stone'?Array(16).fill(16):[14,12,16,12,14,18,12,14,16,12,16,14,12,18,14,16,12,14];
+    let y=0; for(const h of rows){ if(y>=S)break; let px=Math.round(r(0,40)); for(const w of widths(kind==='stone'?22:14,kind==='stone'?42:32)){
+        const d=r(-13,13)+(rnd()<.08?-15:0)+(rnd()<.06?10:0), a=px, b=Math.min(h,S-y); rect(a+1,y+1,w-2,b-2,d); rect(a+1,y+1,w-2,1,d+15); rect(a+1,y+1,1,b-2,d+7); rect(a+1,y+b-2,w-2,1,d-15); rect(a+w-2,y+2,1,b-3,d-9);
+        if(rnd()<.4)rect(a+1,y+1,2,2,-30); if(rnd()<.4)rect(a+w-3,y+b-3,2,2,-32);
+        for(let i=0;i<w*h/90;i++)rect(a+2+r(0,w-6)|0,y+3+r(0,b-6)|0,r(1,4)|0,1,d+(rnd()<.6?-9:8)); if(rnd()<.1){ let cx=a+r(4,w-6)|0; for(let k=2;k<b-3;k++){ rect(cx,y+k,1,1,-30); cx+=(rnd()*3|0)-1; } }
+        px+=w; } y+=h; } }
+  else if(kind==='brick'){ rect(0,0,S,S,-26); for(let row=0;row<32;row++)for(let i=0;i<16;i++){ const a=i*16+(row&1)*8, y=row*8, d=r(-14,14)+(rnd()<.09?-22:0)+(rnd()<.05?14:0); rect(a+1,y+1,15,7,d); rect(a+1,y+1,15,1,d+12); rect(a+1,y+7,15,1,d-14); if(rnd()<.25)rect(a+r(2,12)|0,y+3,2,1,d-12); } }
+  else if(kind==='roof'||kind==='slate'){ // rows of shingles, each lapping the one below: dark under its foot, lit along it
+    rect(0,0,S,S,-34); for(let row=0;row<16;row++){ let px=(row&1)*8+Math.round(r(0,6)); for(const w of widths(12,20)){ const y=row*16, d=r(-11,11)+(rnd()<.07?-16:0), drop=rnd()*3|0; rect(px+1,y,w-1,13+drop,d-6); rect(px+1,y+4,w-1,6+drop,d+1); rect(px+1,y+9+drop,w-1,3,d+7); rect(px+1,y+11+drop,w-1,1,d+17); rect(px+1,y+12+drop,w-1,1,d-20); rect(px+w-1,y,1,12,d-20); px+=w; } } }
+  else if(kind==='setts'){ rect(0,0,S,S,-30); for(let row=0;row<16;row++){ let px=Math.round(r(0,20)); for(const w of widths(14,26)){ const y=row*16, d=r(-13,13)+(rnd()<.08?-14:0); rect(px+1,y+2,w-2,12,d); rect(px+2,y+1,w-4,14,d); rect(px+3,y+2,w-6,1,d+14); rect(px+2,y+3,1,8,d+8); rect(px+2,y+13,w-4,1,d-14); if(rnd()<.5)rect(px+r(4,w-6)|0,y+r(5,11)|0,3,1,d-9); px+=w; } } }
+  else { // trodden earth: soft patches, scuffs, and a scatter of small stones
+    rect(0,0,S,S,0); for(let i=0;i<520;i++)rect(r(0,S)|0,Math.min(S-6,r(0,S)|0),r(3,16)|0,r(2,6)|0,r(-7,7)); for(let i=0;i<900;i++)rect(r(0,S)|0,r(0,S-1)|0,r(1,4)|0,1,r(-15,12));
+    for(let i=0;i<150;i++){ const a=r(0,S)|0,b=r(1,S-5)|0,w=r(2,5)|0,h=r(2,4)|0,d=r(10,30); rect(a,b+1,w+1,h,-24); rect(a,b,w,h,d); rect(a,b,w,1,d+12); } }
+  grimeTex(x,S,base,kind,opt); tex.image=cvs; tex.magFilter=THREE.NearestFilter; tex.needsUpdate=true; return tex;
+}
+masonry(TX.wall,0x756a5d,'rubble',{damp:.6,dirt:.45,moss:0}); masonry(TX.wall2,0x4b5266,'rubble',{damp:.55,dirt:.4,moss:0}); masonry(TX.brick,0x70413b,'brick',{damp:.6,dirt:.45,moss:0});
+masonry(TX.roof,0x742f42,'roof',{damp:.5,dirt:.4,moss:.3}); masonry(TX.slate,0x2f3c54,'slate',{damp:.5,dirt:.35}); masonry(TX.stone,0x605b6c,'stone',{damp:.55,dirt:.45,moss:.3});
+masonry(TX.cobble,0x454052,'setts',{damp:.4,dirt:.6,moss:.35}); masonry(TX.city,0x202333,'setts',{damp:.4,dirt:.55,moss:.3}); masonry(TX.dirt,0x3a3428,'earth',{dirt:.18,moss:.3,damp:0}); TX.dirt.repeat.set(1,1);
+// Weaves for small things: linen, sacking, and straw.
+for(const [key,base] of[['linen',0x8f8570],['sacking',0x5f5238],['straw',0x84692f]]){
+  const S=64, cvs=document.createElement('canvas'); cvs.width=cvs.height=S; const x=cvs.getContext('2d'); let q=base%2147483647; const rnd=()=>(q=(q*16807)%2147483647)/2147483647;
+  for(let b=0;b<S;b+=2)for(let a=0;a<S;a+=2){ const d=key==='straw'?0:((a+b)/2%2?6:-6)*(key==='linen'?.6:1.5)+(rnd()-.5)*8; x.fillStyle=shade(base,d); x.fillRect(a,b,2,2); }
+  if(key==='straw')for(let i=0;i<420;i++){ const a=rnd()*S|0,b=rnd()*S|0,l=6+rnd()*14|0,d=rnd()*52-26,k=(rnd()*3|0)-1; x.fillStyle=shade(base,d); for(let j=0;j<l;j++)x.fillRect((a+j)%S,(b+(k*j>>2)+S)%S,1,1); }
+  const t=new THREE.CanvasTexture(cvs); t.colorSpace=THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.NearestFilter; t.minFilter=THREE.LinearMipmapLinearFilter; TX[key]=t; }
 const MATS={ wall:sm(TX.wall), wall2:sm(TX.wall2), brick:sm(TX.brick), roof:sm(TX.roof), slate:sm(TX.slate), stone:sm(TX.stone),
-  cobble:sm(TX.cobble), city:sm(TX.city), dirt:sm(TX.dirt), wood:sm(TX.wood), cloth:sm(TX.cloth), dark:sm(TX.dark), foliage:new THREE.MeshStandardMaterial({color:0x3f7140,roughness:1,flatShading:true}), window:em(0xffcf8a,0.95), arcane:em(0x9d7bff,1.1), amber:em(0xffa64d,1.0) };
+  cobble:sm(TX.cobble), city:sm(TX.city), dirt:sm(TX.dirt), wood:sm(TX.wood), cloth:sm(TX.cloth), dark:sm(TX.dark), linen:sm(TX.linen), sacking:sm(TX.sacking), straw:sm(TX.straw), foliage:new THREE.MeshStandardMaterial({color:0x3f7140,roughness:1,flatShading:true}), window:em(0xffcf8a,0.95), arcane:em(0x9d7bff,1.1), amber:em(0xffa64d,1.0) };
 MATS.foliage.color.setHex(0x2d8c48);MATS.foliage.emissive.setHex(0x0b2d1a);MATS.foliage.emissiveIntensity=.46;
 // Lit windows are leaded (r146). The window material was one flat emissive
 // colour, so every lit window in the city was a bright square with nothing in
@@ -5277,23 +5318,35 @@ const TEX_TILE=8;
 // Skipped for keys whose texture already carries a large repeat (ground,
 // cobble, city paving) — those would compound into a shimmering mess.
 const UV_TILED_KEYS=new Set(['wall','wall2','brick','stone','roof','slate','wood','dark','cloth','cobble']);
-const uvScale=(size)=>Math.max(1,size/TEX_TILE);
+// (r196) Masonry is laid at its true size whatever it is laid on, and a box's
+// courses are counted from the ground, so they run on from one box to the
+// next; `slide` starts each building at its own place along the pattern.
+const MASONRY_KEYS=new Set(['wall','wall2','brick','stone','roof','slate']);
+const uvScale=(size,true_=false)=>true_?size/TEX_TILE:Math.max(1,size/TEX_TILE);
 function tileFlatUV(g,tile=6,offsetX=0,offsetZ=0){const uv=g.attributes.uv,position=g.attributes.position;if(!uv||!position)return g;for(let i=0;i<uv.count;i++)uv.setXY(i,(position.getX(i)+offsetX)/tile,(position.getZ(i)+offsetZ)/tile);uv.needsUpdate=true;return g;}
-function tileBoxUV(g,w,h,d){
+function tileBoxUV(g,w,h,d,masonry=false,foot=0,slide=0){
   const uv=g.attributes.uv; if(!uv)return;
   // BoxGeometry face order is +X,-X,+Y,-Y,+Z,-Z with 4 vertices each.
   const faces=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
-  for(let f=0;f<6;f++){ const su=uvScale(faces[f][0]),sv=uvScale(faces[f][1]);
-    for(let i=0;i<4;i++){ const k=(f*4+i)*2; uv.array[k]*=su; uv.array[k+1]*=sv; } }
+  for(let f=0;f<6;f++){ const su=uvScale(faces[f][0],masonry),sv=uvScale(faces[f][1],masonry), rise=f===2||f===3?slide:foot;
+    for(let i=0;i<4;i++){ const k=(f*4+i)*2; uv.array[k]=uv.array[k]*su+slide; uv.array[k+1]=uv.array[k+1]*sv+rise; } }
   uv.needsUpdate=true;
 }
-function tileRadialUV(g,radiusAvg,h){
+// (r196) Timber: planks a hand and a half wide with the grain along the piece.
+// Stretched to fit, a beam came out striped across like a rug and a floor's
+// boards were a metre wide.
+function tileWoodUV(g,w,h,d,slide){
+  const uv=g.attributes.uv; if(!uv)return; const size=[w,h,d], long=w>=h&&w>=d?0:h>=d?1:2, axes=[[2,1],[2,1],[0,2],[0,2],[0,1],[0,1]], T=1.6, u0=Math.floor(slide*8)*15/128+.01;
+  for(let f=0;f<6;f++){ const [a,b]=axes[f]; for(let i=0;i<4;i++){ const k=(f*4+i)*2, u=uv.array[k]*size[a]/T, v=uv.array[k+1]*size[b]/T;
+    if(a===long){ uv.array[k]=v+u0; uv.array[k+1]=u+slide; } else { uv.array[k]=u+u0; uv.array[k+1]=v+slide; } } }
+}
+function tileRadialUV(g,radiusAvg,h,masonry=false,foot=0){
   const uv=g.attributes.uv; if(!uv)return;
-  const su=uvScale(Math.PI*2*radiusAvg),sv=uvScale(h);
-  for(let i=0;i<uv.count;i++){ uv.array[i*2]*=su; uv.array[i*2+1]*=sv; }
+  const su=uvScale(Math.PI*2*radiusAvg,masonry),sv=uvScale(h,masonry);
+  for(let i=0;i<uv.count;i++){ uv.array[i*2]*=su; uv.array[i*2+1]=uv.array[i*2+1]*sv+foot; }
   uv.needsUpdate=true;
 }
-function aBox(w,h,d,x,y,z,k,ry=0){ const g=new THREE.BoxGeometry(w,h,d); if(UV_TILED_KEYS.has(k)&&k!=='cobble')tileBoxUV(g,w,h,d); if(ry)g.rotateY(ry); g.translate(x,y,z);if(k==='cobble')tileFlatUV(g,6); else if(k==='flag')tileFlatUV(g,3.0); collect(k,g); }
+function aBox(w,h,d,x,y,z,k,ry=0){ const g=new THREE.BoxGeometry(w,h,d); if(UV_TILED_KEYS.has(k)&&k!=='cobble'){ const m=MASONRY_KEYS.has(k); if(m)tileBoxUV(g,w,h,d,true,(y-h/2)/TEX_TILE,kitHash(Math.round(x),Math.round(z))); else if(k==='wood')tileWoodUV(g,w,h,d,kitHash(x*3+y,z*3-y)); else tileBoxUV(g,w,h,d); } if(ry)g.rotateY(ry); g.translate(x,y,z);if(k==='cobble')tileFlatUV(g,6); else if(k==='flag')tileFlatUV(g,3.0); collect(k,g); }
 // A pyramid is not a roof.
 //
 // Every house in Vaneth was capped with a four-sided cone, which is a square
@@ -5354,8 +5407,8 @@ function aRoof(w,d,rh,x,y,z,k,ry=0,gable=false,over=.45){
   g.setIndex(idx);
   if(ry)g.rotateY(ry); g.translate(x,y,z); collect(k,g);
 }
-function aCone(r,h,s,x,y,z,k,ry=0){ const g=new THREE.ConeGeometry(r,h,s); if(UV_TILED_KEYS.has(k))tileRadialUV(g,r*.5,h); if(ry)g.rotateY(ry); g.translate(x,y,z); collect(k,g); }
-function aCyl(rt,rb,h,s,x,y,z,k,ry=0){ const g=new THREE.CylinderGeometry(rt,rb,h,s); if(UV_TILED_KEYS.has(k)&&k!=='cobble')tileRadialUV(g,(rt+rb)*.5,h); if(ry)g.rotateY(ry); g.translate(x,y,z);if(k==='cobble')tileFlatUV(g,6); collect(k,g); }
+function aCone(r,h,s,x,y,z,k,ry=0){ const g=new THREE.ConeGeometry(r,h,s); if(UV_TILED_KEYS.has(k))tileRadialUV(g,r*.5,h,MASONRY_KEYS.has(k)); if(ry)g.rotateY(ry); g.translate(x,y,z); collect(k,g); }
+function aCyl(rt,rb,h,s,x,y,z,k,ry=0){ const g=new THREE.CylinderGeometry(rt,rb,h,s); if(UV_TILED_KEYS.has(k)&&k!=='cobble')tileRadialUV(g,(rt+rb)*.5,h,MASONRY_KEYS.has(k),(y-h/2)/TEX_TILE); if(ry)g.rotateY(ry); g.translate(x,y,z);if(k==='cobble')tileFlatUV(g,6); collect(k,g); }
 // ---------- small made things (r196) ----------
 // Barrels, crates, stools, beds, hearths and lanterns were each two or three
 // bare boxes: a barrel was a plain drum, a stool a six-sided post, a fire one
@@ -5364,7 +5417,7 @@ function aCyl(rt,rb,h,s,x,y,z,k,ry=0){ const g=new THREE.CylinderGeometry(rt,rb,
 // square off. A piece lands in the same material batches as everything else,
 // so it costs triangles and no draw calls. Nothing here draws on the world's
 // seeded stream; what varies is hashed from the place.
-const KIT_TILE={wood:1.6,stone:2.6,brick:2.3,cloth:1.5,dark:2,roof:2.6,slate:2.6,dirt:40,wall:3,wall2:3};
+const KIT_TILE={wood:1.6,stone:5,brick:5,cloth:1.5,dark:2,roof:5,slate:5,wall:5,wall2:5,linen:.9,sacking:.8,straw:.7};
 const kitHash=(a,b)=>{ const s=Math.sin(a*127.1+b*311.7)*43758.5453; return s-Math.floor(s); };
 // Fire and lamplight, painted once: on the left a flame from its root to its
 // tip, on the right a lantern's pane with the flame behind it. Flat amber
@@ -5469,7 +5522,7 @@ function kitCrate(x,y,z,s,ry,o={}){
   b.done();
 }
 // A filled sack, slumped on its own weight and tied at the neck.
-function kitSack(x,y,z,r,h,key='cloth',o={}){
+function kitSack(x,y,z,r,h,key='sacking',o={}){
   const b=kitAt(x,y,z,o.ry||0), s=kitHash(x,z)*6, lump=(a,v)=>1+.07*Math.sin(a*2+s+v*3)+.05*Math.sin(a*3-s*2+v*9);
   b.turned(key,[[r*.86,0],[r*1.02,h*.1],[r,h*.32],[r*.86,h*.56],[r*.56,h*.76],[r*.24,h*.86],[r*.2,h*.89],[r*.38,h*.98],[r*.3,h],[0,h*.95]],10,0,0,0,{lump,r:o.r});
   if(!o.r)b.turned('dark',[[r*.25,h*.85],[r*.26,h*.875],[r*.23,h*.9]],8,0,0,0); b.done();
@@ -5524,9 +5577,9 @@ function kitBed(x,y,z,w,l,ry,top=.52){
     b.box('wood',.05,.2,l-.16,s*(w/2-.045),.27,0); }
   for(let i=0;i<4;i++)b.box('wood',(w-.18)/4-.01,.62+(i===1||i===2?.1:0),.04,(i-1.5)*(w-.18)/4,.58,-l/2+.045);
   b.box('wood',w-.16,.34,.04,0,.42,l/2-.045);
-  b.pad('wall2',w-.13,.2,l-.17,0,m,0,{square:9});
-  b.pad('wall2',w*.62,.15,.36,0,top+.02,-l/2+.3,{square:3.2,puff:.03,seg:12});
-  b.pad('cloth',w-.05,.24,l*.68,0,top-.125,l*.125,{square:9,puff:.02}); b.pad('wall2',w-.035,.21,.17,0,top-.1,-l*.2,{square:8,seg:14});
+  b.pad('linen',w-.13,.2,l-.17,0,m,0,{square:9});
+  b.pad('linen',w*.62,.15,.36,0,top+.02,-l/2+.3,{square:3.2,puff:.03,seg:12});
+  b.pad('cloth',w-.05,.24,l*.68,0,top-.125,l*.125,{square:9,puff:.02}); b.pad('linen',w-.035,.21,.17,0,top-.1,-l*.2,{square:8,seg:14});
   b.done();
 }
 // A hearth in dressed stone: a floor, two piers with a stone lintel, a wooden
@@ -6473,7 +6526,7 @@ const INTERIOR_PURPOSES=Object.freeze({
 function interiorRug(x,z,w,d,key='cloth',ry=0,y=.075){
   const b=kitAt(x,y,z,ry), long=w>=d, L=long?w:d, W=long?d:w, edge=key==='dark'?'cloth':'dark', q=(k,l,h,t,a,c,v)=>long?b.box(k,l,h,t,a,v,c,{skip:[3]}):b.box(k,t,h,l,c,v,a,{skip:[3]});
   q(edge,L,.03,W,0,0,0); q(key,L-.24,.012,W-.24,0,0,.02); for(const s of[-1,1])q(edge,.07,.006,W-.24,s*(L/2-.34),0,.028);
-  const n=Math.min(26,Math.round(W/.11)); for(const s of[-1,1])for(let i=0;i<n;i++)q('wall2',.09,.012,.035,s*(L/2+.04),(i+.5-n/2)*W/n,-.006);
+  const n=Math.min(26,Math.round(W/.11)); for(const s of[-1,1])for(let i=0;i<n;i++)q('linen',.09,.012,.035,s*(L/2+.04),(i+.5-n/2)*W/n,-.006);
   b.done();
 }
 function interiorTable(x,z,w=2.2,d=1.1,key='wood'){ kitTable(x,0,z,w,d,0,{key});
@@ -8017,8 +8070,8 @@ function placeClutter(kind,lot,side,span,at,doorPts){
   const [mx,mz]=at(along,out);
   if(kind==='barrel'){ kitBarrel(px,0,pz,.36,.88); addCollider(px,pz,.38); }
   else if(kind==='butt'){ kitBarrel(px,0,pz,.44,1.02,true); addCollider(px,pz,.45); }
-  else if(kind==='crates'){ kitCrate(px,0,pz,.64,ry+h*.4); const [qx,qz]=at(along+.05,out+.02); if(h<.72)kitCrate(qx,.64,qz,.48,ry-h*.6); else { kitSack(qx,.64,qz,.2,.42,'dirt'); } addBoxCollider(px,pz,.72,.72,ry); }
-  else if(kind==='sacks'){ for(let k=-1;k<=1;k++){ const [qx,qz]=at(along+k*.45,out); kitSack(qx,0,qz,.24,.66-.06*Math.abs(k),'dirt',{ry:k*1.4+h}); } const [qx,qz]=at(along+.2,out+.02); kitSack(qx,.7,qz,.2,.5,'dirt',{r:[0,0,1.35]}); addBoxCollider(px,pz,1.4,.46,ry); }
+  else if(kind==='crates'){ kitCrate(px,0,pz,.64,ry+h*.4); const [qx,qz]=at(along+.05,out+.02); if(h<.72)kitCrate(qx,.64,qz,.48,ry-h*.6); else { kitSack(qx,.64,qz,.2,.42,'sacking'); } addBoxCollider(px,pz,.72,.72,ry); }
+  else if(kind==='sacks'){ for(let k=-1;k<=1;k++){ const [qx,qz]=at(along+k*.45,out); kitSack(qx,0,qz,.24,.66-.06*Math.abs(k),'sacking',{ry:k*1.4+h}); } const [qx,qz]=at(along+.2,out+.02); kitSack(qx,.7,qz,.2,.5,'sacking',{r:[0,0,1.35]}); addBoxCollider(px,pz,1.4,.46,ry); }
   else if(kind==='woodpile'){ // split logs stacked between two stakes, their cut ends showing
     const b=kitAt(px,0,pz,ry); for(let r=0;r<4;r++)for(let k=0;k<(r%2?6:7);k++){ const j=kitHash(k+px,r+pz), q=.095+.022*j; b.turned('wood',[[0,-.16],[q,-.16],[q,.16],[0,.16]],5+(k%2),(k-(r%2?2.5:3))*.212,.105+r*.168,0,{r:[Math.PI/2,0,0],phase:j*6,facet:true}); }
     for(const s of[-1,1])b.box('wood',.07,.9,.07,s*.8,.45,0); b.box('roof',1.72,.045,.46,0,.8,.02,{r:[.1,0,0]}); b.done(); addBoxCollider(px,pz,1.6,.34,ry); }
@@ -8026,14 +8079,14 @@ function placeClutter(kind,lot,side,span,at,doorPts){
   else if(kind==='trough'){ // a trough of thick boards with sloped sides, on two feet, water in it
     const b=kitAt(px,0,pz,ry); for(const s of[-1,1]){ b.box('wood',1.42,.36,.055,0,.3,s*.225,{r:[s*.16,0,0]}); b.box('wood',.06,.38,.5,s*.68,.3,0,{top:[1,1.2]}); b.box('wood',.14,.13,.58,s*.48,.065,0); b.box('dark',.05,.4,.035,s*.36,.3,.262,{r:[.16,0,0]}); } b.box('wood',1.36,.04,.4,0,.15,0).box('slate',1.34,.02,.47,0,.4,0); b.done(); addBoxCollider(px,pz,1.45,.55,ry); }
   else if(kind==='hay'){ // two tied bales
-    const bale=(ax,ay,turn)=>{ const [qx,qz]=at(along+ax,out), b=kitAt(qx,ay,qz,ry+turn); b.pad('wall2',.96,.46,.5,0,.23,0,{square:10,lump:(a,v)=>1+.02*Math.sin(a*9+v*30)}); for(const s of[-1,1])b.box('dark',.025,.475,.512,s*.22,.232,0); for(let i=0;i<7;i++)b.box('wall2',.012,.2,.012,(kitHash(i,px)-.5)*.9,.44,(kitHash(px,i)-.5)*.46,{r:[kitHash(i,1)-.5,0,kitHash(1,i)*2-1]}); b.done(); }; bale(0,0,0); bale(.08,.46,.14); addBoxCollider(px,pz,1.0,.55,ry); }
+    const bale=(ax,ay,turn)=>{ const [qx,qz]=at(along+ax,out), b=kitAt(qx,ay,qz,ry+turn); b.pad('straw',.96,.46,.5,0,.23,0,{square:10,lump:(a,v)=>1+.02*Math.sin(a*9+v*30)}); for(const s of[-1,1])b.box('dark',.025,.475,.512,s*.22,.232,0); for(let i=0;i<7;i++)b.box('straw',.012,.2,.012,(kitHash(i,px)-.5)*.9,.44,(kitHash(px,i)-.5)*.46,{r:[kitHash(i,1)-.5,0,kitHash(1,i)*2-1]}); b.done(); }; bale(0,0,0); bale(.08,.46,.14); addBoxCollider(px,pz,1.0,.55,ry); }
   else if(kind==='bench'){ kitBench(px,0,pz,1.4,ry,{h:.485,d:.34,back:true}); addBoxCollider(px,pz,1.4,.38,ry);
     BENCH_SEATS.push({x:px,z:pz,y:terrainAt(px,pz)-.08,ry,taken:null,until:0}); }   // (r188) somewhere to sit at the ember watch
   else if(kind==='tub'){ const b=kitAt(mx,0,mz,0); b.turned('wood',[[.24,0],[.31,.36],[.27,.36],[.26,.31],[0,.31]],10,0,0,0,{rep:1}); for(const v of[.09,.27])b.turned('dark',[[.247+v*.19,v-.018],[.257+v*.19,v-.016],[.257+v*.19,v+.016],[.247+v*.19,v+.018]],10,0,0,0); kitBush(b,0,.3,0,.27,h); b.done(); addCollider(px,pz,.32); }
   else if(kind==='washing'){ // a line between two forked props, with shirts and a sheet pegged on it
     for(const s of[-1,1]){ const [qx,qz]=at(along+s*1.1,out), b=kitAt(qx,0,qz,ry); b.box('wood',.07,1.95,.07,0,.95,0,{r:[0,0,s*-.05]}); for(const j of[-1,1])b.box('wood',.045,.22,.045,j*.05-s*-.05,1.98,0,{r:[0,0,-j*.4]}); b.done(); addCollider(qx,qz,.12); }
     const b=kitAt(px,0,pz,ry); for(let i=0;i<6;i++){ const u=(i+.5)/6*2-1; b.box('dark',.375,.014,.014,u*1.1,1.92-.1*(1-u*u),0,{r:[0,0,u*.09]}); }
-    for(let k=0;k<3;k++){ const u=-.72+k*.72+(h-.5)*.2, key=['wall2','cloth','wall'][(k+Math.floor(h*3))%3], y0=1.83, shirt=(k+Math.floor(h*2))%2; b.box(key,shirt?.34:.52,shirt?.52:.72,.02,u,y0-(shirt?.26:.36),0,{r:[.05,0,0],top:[shirt?.9:1,1]}); if(shirt)for(const j of[-1,1])b.box(key,.12,.36,.022,u+j*.215,y0-.19,0,{r:[0,0,j*.32]}); for(const j of[-1,1])b.box('wood',.02,.07,.03,u+j*.13,y0+.02,0); }
+    for(let k=0;k<3;k++){ const u=-.72+k*.72+(h-.5)*.2, key=['linen','cloth','sacking'][(k+Math.floor(h*3))%3], y0=1.83, shirt=(k+Math.floor(h*2))%2; b.box(key,shirt?.34:.52,shirt?.52:.72,.02,u,y0-(shirt?.26:.36),0,{r:[.05,0,0],top:[shirt?.9:1,1]}); if(shirt)for(const j of[-1,1])b.box(key,.12,.36,.022,u+j*.215,y0-.19,0,{r:[0,0,j*.32]}); for(const j of[-1,1])b.box('wood',.02,.07,.03,u+j*.13,y0+.02,0); }
     b.done(); }
   return true;
 }
@@ -8153,7 +8206,7 @@ function furnishCell(rec,cx,cz,a,b,home,at){
     interiorTable(cx-a+.75,cz+b*.35,.9,1.6); addBoxCollider(cx-a+.75,cz+b*.35,.9,1.6);
     { const f=kitAt(cx+a-.06,0,cz-.28,-Math.PI/2); f.box('wood',1.5,.08,.04,0,1.7,0); for(let k=0;k<4;k++){ const u=(k-1.5)*.35; f.box('dark',.03,.5,.03,u,1.42,.04); if(k%2)f.box('dark',.17,.09,.08,u,1.15,.05); else f.box('dark',.03,.2,.03,u-.045,1.1,.04,{r:[0,0,.25]}).box('dark',.03,.2,.03,u+.045,1.1,.04,{r:[0,0,-.25]}); } f.done(); }
   }else if(trade==='granary'){
-    for(let k=0;k<Math.floor((2*a-.6)/.62);k++){ const sx=cx-a+.45+k*.62; kitSack(sx,.1,cz-b+.32,.27,.78,'dirt',{ry:k*2.1}); if(k%2===0)kitSack(sx+.2,.72,cz-b+.3,.25,.66,'dirt',{ry:k}); }
+    for(let k=0;k<Math.floor((2*a-.6)/.62);k++){ const sx=cx-a+.45+k*.62; kitSack(sx,.1,cz-b+.32,.27,.78,'sacking',{ry:k*2.1}); if(k%2===0)kitSack(sx+.2,.72,cz-b+.3,.25,.66,'sacking',{ry:k}); }
     addBoxCollider(cx,cz-b+.32,2*a-.4,.5);
     { // the bin: a boarded box with corner posts and a sloped, strapped lid
       const f=kitAt(cx+a-.85,0,cz+.1); f.box('wood',1.42,1.0,.88,0,.5,0,{skip:[2]}); for(const i of[-1,1])for(const j of[-1,1])f.box('wood',.11,1.06,.11,i*.7,.53,j*.42); for(const j of[-1,1])f.box('wood',1.3,.09,.05,0,.22,j*.455).box('wood',1.3,.09,.05,0,.9,j*.455);
@@ -74510,9 +74563,9 @@ function shopNoun(shop){ return SHOP_KINDS[shop.kind].generic.replace(/^an? /,''
 function stockItem(kind,i,x,y,z,ry){
   const b=kitAt(x,y,z,ry), n=i+Math.floor(kitHash(x,z)*20);
   if(kind==='baker'){ kitWare(b,'loaf',0,0,0,1.05,n); if(i%2)kitWare(b,'loaf',.04,.1,.02,.85,n+3); }
-  else if(kind==='grocer'){ if(i%2)b.turned('cloth',[[.13,0],[.17,.05],[.16,.16],[.08,.24],[.12,.3],[0,.28]],8,0,0,0,{lump:a=>1+.06*Math.sin(a*3+n)}); else { b.box('wood',.36,.16,.3,0,.08,0,{top:[1.12,1.12],skip:[2]}); for(let j=0;j<5;j++)b.turned(n%3?'foliage':'brick',[[.02,0],[.07,.04],[.06,.1],[0,.12]],6,(j%3-1)*.11,.12+(j>2?.05:0),(j%2-.5)*.13); } }
-  else if(kind==='chandler'){ for(let j=0;j<3;j++)b.turned('wall2',[[.038,0],[.034,.2+.07*((j+n)%3)],[0,.215+.07*((j+n)%3)]],7,(j-1)*.1,0,(j%2)*.06); if(i%3===0)b.flame(-.1,.22+.07*(n%3),0,.018,.09); }
-  else if(kind==='draper'){ const key=['cloth','brick','slate','wall2'][n%4]; for(const [u,v] of i%2?[[-.1,.1],[.1,.1],[0,.27]]:[[0,.1]])b.turned(u?key:'cloth',[[0,-.24],[.09,-.24],[.1,-.2],[.1,.2],[.09,.24],[0,.24]],8,u,v,0,{r:[Math.PI/2,0,0]}).turned('wood',[[.022,.2],[.022,.29],[0,.29]],5,u,v,0,{r:[Math.PI/2,0,0]}); }
+  else if(kind==='grocer'){ if(i%2)b.turned('sacking',[[.13,0],[.17,.05],[.16,.16],[.08,.24],[.12,.3],[0,.28]],8,0,0,0,{lump:a=>1+.06*Math.sin(a*3+n)}); else { b.box('wood',.36,.16,.3,0,.08,0,{top:[1.12,1.12],skip:[2]}); for(let j=0;j<5;j++)b.turned(n%3?'foliage':'brick',[[.02,0],[.07,.04],[.06,.1],[0,.12]],6,(j%3-1)*.11,.12+(j>2?.05:0),(j%2-.5)*.13); } }
+  else if(kind==='chandler'){ for(let j=0;j<3;j++)b.turned('linen',[[.038,0],[.034,.2+.07*((j+n)%3)],[0,.215+.07*((j+n)%3)]],7,(j-1)*.1,0,(j%2)*.06); if(i%3===0)b.flame(-.1,.22+.07*(n%3),0,.018,.09); }
+  else if(kind==='draper'){ const key=['cloth','sacking','linen','cloth'][n%4]; for(const [u,v] of i%2?[[-.1,.1],[.1,.1],[0,.27]]:[[0,.1]])b.turned(u?key:'cloth',[[0,-.24],[.09,-.24],[.1,-.2],[.1,.2],[.09,.24],[0,.24]],8,u,v,0,{r:[Math.PI/2,0,0]}).turned('wood',[[.022,.2],[.022,.29],[0,.29]],5,u,v,0,{r:[Math.PI/2,0,0]}); }
   else if(kind==='ironmonger'){ if(i%3===0)b.turned('dark',[[.13,0],[.17,.04],[.18,.17],[.165,.2],[.19,.22],[.16,.22],[.15,.06],[0,.05]],9,0,0,0); else if(i%3===1)b.box('wood',.045,.36,.04,0,.18,0,{r:[0,0,.12]}).box('dark',.2,.08,.08,-.03,.39,0,{r:[0,0,.12]}); else { b.box('wood',.3,.1,.2,0,.05,0,{skip:[2]}); for(let j=0;j<5;j++)b.box('dark',.03,.17,.03,(j-2)*.05,.12,(j%2-.5)*.08,{r:[j-2,0,(j-2)*.3]}); } }
   else if(kind==='saddler'){ if(i%2)for(let j=0;j<3;j++)b.turned('wood',[[.11,0],[.17-.01*j,0],[.17-.01*j,.035],[.11,.035]],10,0,j*.036,0); else b.turned('brick',[[0,-.2],[.13,-.2],[.105,0],[.15,.2],[0,.2]],10,0,.05,0,{r:[Math.PI/2,0,0],sq:[1.15,1]}).box('dark',.36,.02,.06,0,.175,.02).turned('dark',[[.03,0],[.05,.05],[0,.08]],6,0,.16,.17); }
   else if(kind==='bookseller'){ kitWare(b,i%3?'upright':'books',0,0,0,1.15,n); }
