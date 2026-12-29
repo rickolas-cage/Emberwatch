@@ -5078,7 +5078,9 @@ MATS.foliage.color.setHex(0x2d8c48);MATS.foliage.emissive.setHex(0x0b2d1a);MATS.
     g.fillRect(Math.round(F+i*pw+1),Math.round(F+j*ph+1),Math.round(pw-2),Math.round(ph-2)); }
   g.fillStyle='#1d140c'; g.fillRect(S/2-2,0,4,S); g.fillRect(0,Math.round(F+2*ph-2),S,4);
   const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
-  MATS.window.map=tex; MATS.window.emissiveMap=tex; MATS.window.needsUpdate=true; }
+  MATS.window.map=tex; MATS.window.emissiveMap=tex; MATS.window.needsUpdate=true;
+  // (r196) the odd violet window has the same leading; it was a blank card
+  MATS.violetpane=MATS.window.clone(); MATS.violetpane.color.setHex(0xb79aff); MATS.violetpane.emissive.setHex(0x9d7bff); }
 // Light on the street (r146). A lit window lit nothing: the cobbles under it
 // were as dark as anywhere else, and a point-light budget of five or fourteen
 // lamps cannot light two thousand windows. A soft warm pool is laid on the
@@ -5664,7 +5666,7 @@ function cellMesh(parts,material,prepare){
 }
 function mergeAll(){ for(const k in bins){ const source=bins[k]; delete bins[k];
   const mesh=cellMesh(source,MATS[k]||MATS.stone); if(!mesh)continue;
-  const glow=(k==='window'||k==='arcane'||k==='amber'||k==='fire'); mesh.name='city-'+k; mesh.castShadow=!glow; mesh.receiveShadow=!glow; scene.add(mesh); } }
+  const glow=(k==='window'||k==='arcane'||k==='amber'||k==='fire'||k==='violetpane'); mesh.name='city-'+k; mesh.castShadow=!glow; mesh.receiveShadow=!glow; scene.add(mesh); } }
 
 // ---------- collision ----------
 const colliders=[],colliderGrid=new Map(),COLLIDER_CELL=14,COLLIDER_PAD=1;
@@ -5694,7 +5696,8 @@ function addBoxCollider(x,z,w,d,ry=0){
   for(let gx=minX;gx<=maxX;gx++)for(let gz=minZ;gz<=maxZ;gz++){const key=colliderKey(gx,gz),bucket=colliderGrid.get(key)||[];bucket.push(collider);colliderGrid.set(key,bucket);}
   return collider;
 }
-function colliderContains(collider,x,z,extra=CONFIG.playerRadius){if(collider.open)return false;const dx=x-collider.x,dz=z-collider.z;
+function colliderContains(collider,x,z,extra=CONFIG.playerRadius){if(collider.open||collider.cuts&&collider.cuts.some(room=>room(x,z)))return false;   // (r196) cuts: walk-in rooms it stands through (clearRooms)
+  const dx=x-collider.x,dz=z-collider.z;
   if(collider.box){const lx=dx*collider.co-dz*collider.si,lz=dx*collider.si+dz*collider.co;return Math.abs(lx)<collider.hw+extra&&Math.abs(lz)<collider.hd+extra;}
   return dx*dx+dz*dz<(collider.r+extra)*(collider.r+extra);
 }
@@ -6135,7 +6138,7 @@ function facadeWindows(x,z,w,d,h,ry){ const stories=Math.max(1,Math.round(h/2.6)
   const co=Math.cos(ry),si=Math.sin(ry);
   for(let s=0;s<stories;s++){ const wy=1.4+s*2.6; if(wy>h-0.7)break;
     for(let c=0;c<cols;c++){ if(worldRandom()<0.18) continue; const ox=-w/2+w/(cols+1)*(c+1);
-      [d/2+0.05,-d/2-0.05].forEach(oz=>{ const wx=x+ox*co+oz*si, wz=z-ox*si+oz*co; aBox(0.5,0.7,0.05,wx,wy,wz, worldRandom()<0.08?'arcane':'window', ry); }); } }
+      [d/2+0.05,-d/2-0.05].forEach(oz=>{ const wx=x+ox*co+oz*si, wz=z-ox*si+oz*co; aBox(0.5,0.7,0.05,wx,wy,wz, worldRandom()<0.08?'violetpane':'window', ry); }); } }
   // The flanks were bare. Front and back both get windows above, but nothing
   // ever touched the two gable ends, so any building standing side-on to its
   // street showed a blank slab the full height of it — which is what the north
@@ -6152,7 +6155,7 @@ function facadeWindows(x,z,w,d,h,ry){ const stories=Math.max(1,Math.round(h/2.6)
     for(let bay=0;bay<bays;bay++){ const oz=-d/2+d/(bays+1)*(bay+1);
       [w/2+0.05,-w/2-0.05].forEach(ox=>{ const wx=x+ox*co+oz*si, wz=z-ox*si+oz*co;
         if(planHash(Math.round(wx*4),Math.round(wz*4))<0.52)return;
-        aBox(0.05,0.7,0.5,wx,wy,wz, planHash(Math.round(wz*4),Math.round(wx*4))<0.07?'arcane':'window', ry); }); } } }
+        aBox(0.05,0.7,0.5,wx,wy,wz, planHash(Math.round(wz*4),Math.round(wx*4))<0.07?'violetpane':'window', ry); }); } } }
 function spire(x,z,h){ const rb=1.5,rt=1.1,faces=6;
   aCyl(rt,rb,h,faces,x,h/2,z,'stone'); aCone(1.95,4,faces,x,h+2,z,'slate');
   // A crenellated ring at the roofline — a bare cone cap read as a silo, not
@@ -7162,14 +7165,20 @@ function onRoad(x,z,pad=0){
     if(Math.abs(rad-g.r) < g.w*.5+pad)return true; }
   return false;
 }
+// (r196) A door's light: a small lantern on an iron arm beside the frame. It
+// was a lit bar lying across the lintel, and its two ends stuck out through
+// the stone surround of every door in the city.
+function doorLantern(x,z,ry,accent){
+  const s=kitHash(Math.round(x),Math.round(z))<.5?-1:1, b=kitAt(x,0,z,ry); b.box('dark',.07,.2,.03,s*1.02,2.16,.02).box('dark',.035,.035,.26,s*1.02,2.2,.13).box('dark',.02,.12,.02,s*1.02,2.14,.22); b.lantern(s*1.02,1.8,.22,.17,accent,{ring:false}); b.done();
+}
 function cityHouse(x,z,w,d,stories,key='wall',ry=0,accent='amber'){
   const h=stories*2.7,co=Math.cos(ry),si=Math.sin(ry),frontX=x+si*d*.5,frontZ=z+co*d*.5;
   const gabled=(w+z)%2<1;
   aBox(w,h,d,x,h/2,z,key,ry); aRoof(w,d,2.5,x,h,z,'roof',ry,gabled,.55); roofDormers(x,z,w,d,h,2.5,ry,.55,gabled,key);
   { const seed=Math.abs(Math.round(x*7.3+z*3.1))%100; if(seed%5<3)houseChimney(x,z,w,d,h,ry,seed,2.5,.55,gabled); }
-  facadeWindows(x,z,w,d,h,ry); aBox(1.15,2.05,.16,frontX,1.02,frontZ,'wood',ry); { // (r196) a boarded hood on two brackets with a lantern hung beside the door; it was one glowing slab
+  facadeWindows(x,z,w,d,h,ry); aBox(1.15,2.05,.16,frontX,1.02,frontZ,'wood',ry); { // (r196) a boarded hood on two brackets, over the door's own lantern; it was one glowing slab
     const b=kitAt(frontX,0,frontZ,ry); b.box('wood',1.5,.14,.12,0,2.12,.05); for(const s of[-1,1])b.box('wood',.12,2.08,.13,s*.65,1.04,.05).box('wood',.07,.07,.5,s*.62,2.2,.24,{r:[-.72,0,0]}); b.box('roof',1.75,.07,.72,0,2.46,.32,{r:[.42,0,0]}).box('wood',1.62,.06,.05,0,2.3,.6);
-    b.box('dark',.04,.04,.34,.98,2.2,.16).lantern(.98,1.83,.3,.19,accent); b.done(); }
+    b.done(); doorLantern(frontX,frontZ,ry,accent); }
   if(stories>1){ const bx=frontX-si*.42,bz=frontZ-co*.42; aBox(w*.46,.14,.68,bx,h*.57,bz,'wood',ry); aBox(.1,.75,.1,bx-si*w*.21,h*.57+.38,bz,'wood',ry); aBox(.1,.75,.1,bx+si*w*.21,h*.57+.38,bz,'wood',ry); }
   addBoxCollider(x,z,w,d,ry);
 }
@@ -7306,7 +7315,7 @@ function castleGatehouse(R,H){
   crenelRun(-span/2-.4,R,span/2+.4,R,H+.6,2.8);
   for(let i=-3;i<=3;i++)aBox(.17,1.5,.17,i*1.7,openH-.85,R,'dark');
   for(const y of[openH-.25,openH-1.5])aBox(span-.8,.16,.16,0,y,R,'dark');
-  aBox(2.4,.24,.7,0,H-.7,R+1.4,'amber');
+  { const b=kitAt(0,0,R+1.95); for(const s of[-1,1])b.box('dark',.09,.09,.7,s*2.6,openH-.35,-.1).box('dark',.04,.5,.04,s*2.6,openH-.6,.16).lantern(s*2.6,openH-1.72,.16,.5); b.done(); }   // (r196) two lanterns; it was a lit slab
 }
 function castleRange(x,z,w,d,ry,kind){
   // A hall block with buttresses and lancet windows, in place of the generic
@@ -8531,7 +8540,7 @@ function interiorHouse(name,x,z,w,d,kind,capped=true){ const h=7,front=z+d/2,doo
   // of its own; every other hall gets its outside from hallExterior (r145).
   if(capped)hallExterior(x,z,w,d,h,kind,WK,dress);
   wallColl(x-w/2,z-d/2,x+w/2,z-d/2,.7); wallColl(x-w/2,z-d/2,x-w/2,z+d/2,.7); wallColl(x+w/2,z-d/2,x+w/2,z+d/2,.7); wallColl(x-w/2,front,x-doorW/2,front,.7); wallColl(x+doorW/2,front,x+w/2,front,.7);
-  const signColor=kind==='royal'?'arcane':'amber'; aBox(doorW+.44,.24,.55,x,2.45,front+.03,'wood'); aBox(.22,2.35,.55,x-doorW/2-.08,1.17,front+.03,'wood'); aBox(.22,2.35,.55,x+doorW/2+.08,1.17,front+.03,'wood'); aBox(2.5,.22,.7,x,2.78,front+.08,signColor); aBox(2.2,.14,.72,x,2.95,front+.1,'dark');
+  const signColor=kind==='royal'?'arcane':'amber'; aBox(doorW+.44,.24,.55,x,2.45,front+.03,'wood'); aBox(.22,2.35,.55,x-doorW/2-.08,1.17,front+.03,'wood'); aBox(.22,2.35,.55,x+doorW/2+.08,1.17,front+.03,'wood'); { const b=kitAt(x,0,front+.1); b.box('roof',doorW+1.1,.08,.8,0,2.86,.3,{r:[.4,0,0]}).box('wood',doorW+.9,.09,.09,0,2.68,.62); for(const s of[-1,1])b.box('wood',.09,.09,.75,s*(doorW/2+.3),2.6,.3,{r:[-.5,0,0]}).box('dark',.03,.2,.03,s*(doorW/2+.3),2.55,.6).lantern(s*(doorW/2+.3),2.03,.6,.24,signColor); b.done(); }
   // (r181, r182) A dressed hall's two are lower and dimmer: pools under the
   // lanterns, not a wash over every wall. Its windows are the other light.
   // The Great Hall keeps its own, a hall the size of a courtyard.
@@ -8850,7 +8859,7 @@ function compilerArchetype(archetype,lot){
   }else if(archetype==='workshop'){
     const chimneyX=x+front.sideX*w*.32,chimneyZ=z+front.sideZ*w*.32;aCyl(.32,.45,h+1.55,6,chimneyX,(h+1.55)/2,chimneyZ,'stone');CHIMNEYS.push({x:chimneyX,z:chimneyZ,top:h+1.65});aBox(w*.36,.48,.82,x-front.sideX*w*.28,.35,z-front.sideZ*d*.24,'wood',ry);
   }else if(archetype==='archive'){
-    for(const side of[-1,1])aBox(.42,h*.78,.56,x+front.sideX*side*w*.41,h*.39,z+front.sideZ*side*w*.41,'stone',ry);aBox(w*.42,.16,.18,front.x,h*.66,front.z,'arcane',ry);
+    for(const side of[-1,1])aBox(.42,h*.78,.56,x+front.sideX*side*w*.41,h*.39,z+front.sideZ*side*w*.41,'stone',ry);aBox(w*.8,.16,.14,front.x,h*.66,front.z,'stone',ry);aBox(.5,.7,.1,front.x+Math.sin(ry)*.04,h*.66+.55,front.z+Math.cos(ry)*.04,'violetpane',ry);
   }else if(archetype==='tavern'){
     aBox(w*.92,.2,1.35,front.x+Math.sin(ry)*.5,2.32,front.z+Math.cos(ry)*.5,'cloth',ry);aBox(1.15,.72,.12,front.x+Math.sin(ry)*1.15,3.25,front.z+Math.cos(ry)*1.15,'wood',ry);aBox(.84,.4,.08,front.x+Math.sin(ry)*1.22,3.25,front.z+Math.cos(ry)*1.22,'amber',ry);
   }else if(archetype==='barracks'){
@@ -10217,7 +10226,7 @@ function wardHouse(x,z,w,d,stories,key,ry,accent){
   // every screenshot. The roof carries its own overhang now.
   wardRoof(roofKind,x,z,w,d,h,ry,key);
   aBox(1.0,1.9,.14,x+si*front,.95,z+co*front,'wood',ry);
-  aBox(1.5,.16,.5,x+si*front,2.12,z+co*front,accent,ry);
+  doorLantern(x+si*d*.5,z+co*d*.5,ry,accent);
   if(seed%5<3)houseChimney(x,z,w,d,h,ry,seed,...WARD_ROOF_FORM(roofKind,w,d));
   if(roofKind===1&&seed%4===0)aBox(.9,1.0,.8,x+si*(d*.34),h+1.2,z+co*(d*.34),key,ry);            // dormer
   for(let s=0;s<stories;s++){ const wy=1.55+s*2.7; if(wy>h-.6)break;
@@ -74413,13 +74422,14 @@ function wardHome(x,z,w,d,stories,key,ry,accent,shopLot=false){
   wall(0,d/2-T/2,HOME_DOOR_W,h-HOME_DOOR_H,T,HOME_DOOR_H+(h-HOME_DOOR_H)/2);
   // One room, whatever the storeys: boards underfoot and a ceiling at 2.7.
   aBox(w-2*T,.1,d-2*T,x,.05,z,shopLot?'flag':'wood',ry); aBox(w-2*T,.14,d-2*T,x,2.63,z,'dark',ry);   // (r183) a shop's floor is flagstone
+  for(let i=0,n=Math.max(3,Math.round((d-2*T)/1.5));i<n;i++){ const [jx,jz]=at(0,-d/2+T+(i+.5)*(d-2*T)/n); aBox(w-2*T,.13,.15,jx,2.5,jz,'wood',ry); }   // (r196) joists
   const jetty=stories>1&&seed%5<2;
   if(jetty)aBox(w*1.06,2.5,d+.7,x,h-1.25,z,key,ry);
   wardRoof(roofKind,x,z,w,d,h,ry,key);
   { const [jx,jz]=at(-(HOME_DOOR_W/2+.07),front); aBox(.14,HOME_DOOR_H,.3,jx,HOME_DOOR_H/2,jz,'wood',ry); }
   { const [jx,jz]=at(HOME_DOOR_W/2+.07,front); aBox(.14,HOME_DOOR_H,.3,jx,HOME_DOOR_H/2,jz,'wood',ry); }
   aBox(HOME_DOOR_W+.44,.18,.34,x+si*front,HOME_DOOR_H+.09,z+co*front,'wood',ry);
-  aBox(1.5,.16,.5,x+si*front,HOME_DOOR_H+.32,z+co*front,accent,ry);
+  doorLantern(x+si*d*.5,z+co*d*.5,ry,accent);
   if(seed%5<3)houseChimney(x,z,w,d,h,ry,seed,...WARD_ROOF_FORM(roofKind,w,d));
   if(roofKind===1&&seed%4===0)aBox(.9,1.0,.8,x+si*(d*.34),h+1.2,z+co*(d*.34),key,ry);
   for(let s=0;s<stories;s++){ const wy=1.55+s*2.7; if(wy>h-.6)break;
@@ -74655,6 +74665,39 @@ function furnishShop(home,at){
   const [kx,kz]=at(0,cz-.95), [cx,cz2]=at(0,cz+1.15);
   home.spots=[[kx,kz,ry,null,.1]];
   home.customer=[cx,cz2];
+}
+// (r196) A neighbour built hard against a walk-in room could stand through its
+// wall: in fourteen homes and shops a corner of the next house, windows and
+// all, was in the room, and you walked into it. Whatever is inside such a room
+// before it is furnished is cut away along the room's own walls, and the
+// neighbour's collider is told to leave that floor alone.
+const ROOMS_CLEARED=[];
+function clearRooms(){
+  const corners=(r,m)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>{ const co=Math.cos(r.ry),si=Math.sin(r.ry),lx=a*(r.w/2-m),lz=b*(r.d/2-m); return [r.x+lx*co+lz*si,r.z-lx*si+lz*co]; });
+  const overlap=(A,B)=>{ let least=1e9; for(const P of[A,B])for(let i=0;i<4;i++){ const p=P[i],q=P[(i+1)%4],l=Math.hypot(q[0]-p[0],q[1]-p[1]),nx=(p[1]-q[1])/l,nz=(q[0]-p[0])/l,a=A.map(v=>v[0]*nx+v[1]*nz),b=B.map(v=>v[0]*nx+v[1]*nz); least=Math.min(least,Math.max(...a)-Math.min(...b),Math.max(...b)-Math.min(...a)); } return least; };
+  // every building's block, whoever built it, by its collider
+  const houses=colliders.filter(c=>c.box&&!c.wall&&c.hw>1.8&&c.hd>1.8).map(c=>({x:c.x,z:c.z,w:c.hw*2,d:c.hd*2,ry:Math.atan2(c.si,c.co),c}));
+  for(const home of pendingHomes){
+    const {x,z,w,d,ry}=home, inner=corners(home,HOME_WALL+.02), near=houses.filter(o=>o.c!==home.collider&&Math.hypot(o.x-x,o.z-z)<16&&overlap(inner,corners(o,0))>.02); if(!near.length)continue;
+    const co=Math.cos(ry), si=Math.sin(ry), ax=w/2-HOME_WALL-.02, bz=d/2-HOME_WALL-.02, reach=Math.hypot(ax,bz), inside=(px,pz,m=0)=>{ const dx=px-x,dz=pz-z; return Math.abs(dx*co-dz*si)<ax+m&&Math.abs(dx*si+dz*co)<bz+m; };
+    // the room's six sides, as a signed distance outward
+    const sides=[p=>p[0]-ax,p=>-p[0]-ax,p=>p[2]-bz,p=>-p[2]-bz,p=>p[1]-2.42,p=>.12-p[1]]; let cut=0;
+    for(const key in bins)bins[key]=bins[key].filter(g=>{
+      g.computeBoundingBox(); const b=g.boundingBox; if(b.min.x>x+reach||b.max.x<x-reach||b.min.z>z+reach||b.max.z<z-reach||b.min.y>2.42||b.max.y<.12)return true;
+      const P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,I=g.index, out=[]; let changed=false;
+      const vert=i=>{ const dx=P.getX(i)-x,dz=P.getZ(i)-z; return [dx*co-dz*si,P.getY(i),dx*si+dz*co,N.getX(i),N.getY(i),N.getZ(i),U.getX(i),U.getY(i)]; };
+      for(let t=0;t<I.count;t+=3){ const tri=[vert(I.getX(t)),vert(I.getX(t+1)),vert(I.getX(t+2))];
+        if(sides.some(f=>tri.every(p=>f(p)>=-1e-6))){ out.push(tri); continue; }
+        let poly=tri; const kept=[]; for(const f of sides){ const o=[],n=[]; for(let i=0;i<poly.length;i++){ const p=poly[i],q=poly[(i+1)%poly.length],a=f(p),c=f(q); (a>=0?o:n).push(p); if(a>=0!==c>=0){ const m=p.map((v,k)=>v+(q[k]-v)*a/(a-c)); o.push(m); n.push(m); } } if(o.length>2)kept.push(o); poly=n; if(poly.length<3)break; }
+        if(poly.length<3){ out.push(tri); continue; } changed=true; out.push(...kept); }
+      if(!changed)return true; cut++; if(!out.length){ g.dispose(); return false; }
+      const pos=[],nor=[],uv=[],idx=[]; for(const f of out){ const s=pos.length/3; for(const p of f){ pos.push(x+p[0]*co+p[2]*si,p[1],z-p[0]*si+p[2]*co); nor.push(p[3],p[4],p[5]); uv.push(p[6],p[7]); } for(let i=1;i<f.length-1;i++)idx.push(s,s+i,s+i+1); }
+      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.boundingBox=null; return true; });
+    if(!cut)continue;
+    for(const {c} of near)(c.cuts||(c.cuts=[])).push(inside);
+    for(const list of[CITY_WINDOWS,CITY_FRONTS])for(let i=list.length-1;i>=0;i--){ const p=list[i], out=list===CITY_FRONTS?p.d/2:0; if(!(list===CITY_FRONTS&&p.x===x&&p.z===z)&&(p.y===undefined||p.y<2.6)&&inside(p.x+Math.sin(p.ry)*out,p.z+Math.cos(p.ry)*out,.12))list.splice(i,1); }
+    ROOMS_CLEARED.push({x:+x.toFixed(1),z:+z.toFixed(1),pieces:cut});
+  }
 }
 function openHomes(){
   const taken=new Set(), total=HOME_WORDS.length*HOME_KINDS.length;
@@ -75110,7 +75153,7 @@ LMSG.textContent='cutting the forest tracks…'; useWorldStream('wild-tracks');w
 LMSG.textContent='shaping the hills…'; planAuthoredLandforms(); raiseTerrain();
 LMSG.textContent='raising the wilderness…'; useWorldStream('wilderness');const outerBuilt=wilderness();
 LMSG.textContent='raising the new halls…'; useWorldStream('new-landmarks');newQuarterLandmarks();
-LMSG.textContent='filling the old quarters…'; useWorldStream('inner-infill');const innerBuilt=innerInfill();avenueFrontage();avenueFestoons();streetSideWindows();dressCityFronts();const homesOpened=openHomes();
+LMSG.textContent='filling the old quarters…'; useWorldStream('inner-infill');const innerBuilt=innerInfill();avenueFrontage();avenueFestoons();streetSideWindows();clearRooms();dressCityFronts();const homesOpened=openHomes();
 // The monuments walk themselves out to the verge, but they used to do it before
 // innerInfill laid its lanes, so a monument that had cleared every road in
 // existence could end up standing in one that arrived afterwards. Three of them
