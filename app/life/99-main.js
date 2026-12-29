@@ -22,7 +22,7 @@ const Board=(()=>{
 })();
 // Lights over the doors your work is behind.
 const Marks=(()=>{ const pool=[], t=Prop.canvas(32,32,g=>{ g.fillStyle='#ffb04a'; g.beginPath(); g.moveTo(16,2); g.lineTo(28,16); g.lineTo(16,30); g.lineTo(4,16); g.fill(); }).t; const get=i=>pool[i]||(pool[i]=(()=>{ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,opacity:.9})); s.scale.setScalar(.5); s.visible=false; scene.add(s); return s; })());
-  return {tick(t){ let i=0; if(on()&&!P.interior())for(const J of S.jobs){ let x=J.x,z=J.z,y=3; if(J.have||x===undefined)continue; if(J.who){ const v=World.byName.get(J.who); if(!v||!v.g.visible||v.indoors){ if(!v?.doorway)continue; x=v.doorway[0]; z=v.doorway[1]; } else { x=v.g.position.x; z=v.g.position.z; y=v.g.position.y+2.35; } } const d=dist(x,z); if(d>70)continue; const s=get(i++); s.visible=true; s.position.set(x,(Math.hypot(x,z)>380?P.surfaceAt(x,z):0)+(J.who?y:y)+Math.sin(t*2)*.08,z); s.scale.setScalar(L.clamp(d*.028,.32,1.2)); } for(;i<pool.length;i++)pool[i].visible=false; }}; })();
+  return {tick(t){ let i=0; if(on()&&!P.interior())for(const J of S.jobs){ let x=J.x,z=J.z,y=3; if(J.have||x===undefined)continue; if(J.who){ const v=World.byName.get(J.who); if(!v||!v.g.visible||v.indoors){ if(!v?.doorway)continue; x=v.doorway[0]; z=v.doorway[1]; } else { x=v.g.position.x; z=v.g.position.z; y=v.g.position.y+2.35; } } const d=dist(x,z); if(d>70)continue; const s=get(i++); s.material.color.setHex(0xffffff); s.visible=true; s.position.set(x,(Math.hypot(x,z)>380?P.surfaceAt(x,z):0)+(J.who?y:y)+Math.sin(t*2)*.08,z); s.scale.setScalar(L.clamp(d*.028,.32,1.2)); } if(on()&&!P.interior()){ const w=Warrants.taken(), s_=Sites.want(), more=[]; if(Street.now&&!Street.now.quiet)more.push([...Street.now.at,0xe8ecff,48]); if(w&&watchId()!=='labour'&&!Foes.list.some(f=>f.k==='runner'))more.push([w.x,w.z,0xff8060,75]); if(s_)more.push([...Sites.pos(s_),0xffffff,75]); for(const f of Foes.list)if(f.k==='runner'&&f.mad)more.push([f.x,f.z,0xff8060,90]); for(const [x,z,c,far] of more){ const d=dist(x,z); if(d>far||d<2.2)continue; const s=get(i++); s.material.color.setHex(c); s.visible=true; s.position.set(x,P.surfaceAt(x,z)+2.6+Math.sin(t*2)*.08,z); s.scale.setScalar(L.clamp(d*.024,.26,1)); } } for(;i<pool.length;i++)pool[i].visible=false; }}; })();
 // Jobs that are done by being somewhere.
 function jobsTick(dt){ for(const J of S.jobs){ if(J.kind==='watch'&&isStill()&&!P.interior()&&dist(J.x,J.z)<9)L.jobs.did('tick',{id:J.id,dt}); else if(J.kind==='tail'){ const v=World.byName.get(J.who); if(!v||v.indoors||!v.g.visible||P.interior())continue; const g=v.g.position,d=dist(g.x,g.z); if(d>4&&d<27&&P.npcPathClear(g.x,g.z,player.x,player.z,.05)){ if(d<9&&Sense.sees(g.x,g.z,v.g.rotation.y,9,.35)&&!crouch.on){ if(!J.warned||P.now()-J.warned>6){ J.warned=P.now(); J.got=Math.max(0,J.got-9); say(J.who+' looks round at you.',2200); } } else L.jobs.did('tick',{id:J.id,dt}); } } } if(!P.interior())for(const J of S.jobs.filter(j=>j.kind==='letter'))if(dist(J.x,J.z)<14)L.jobs.did('place',{x:player.x,z:player.z}); }
 
@@ -31,19 +31,20 @@ let roomWas=null;
 P.hooks.frame.push((t,dt)=>{
   HUD.tick(t); Runes.tick(t); Marks.tick(t); Board.g.visible=on(); if(!on())return;
   const room=P.interior(); if(room!==roomWas){ if(roomWas)Rooms.leave(); roomWas=room; if(room)Rooms.enter(room); Venues.dress(room); }
-  Sense.decay(dt); Move.tick(dt); Task.tick(); Rooms.tick(dt); Fishing.tick(t,dt); Watchmen.tick(t,dt); Toller.tick(t,dt); People.tick(t); People.eyes(); jobsTick(dt);
-  for(const s of P.spells){ if(s.lifeSeen)continue; const m=Toller.nearest(); if(m&&Math.hypot(s.g.position.x-m.x,s.g.position.z-m.z)<1.4){ s.lifeSeen=true; Sense.makeNoise(1); say('It goes through the shroud and out the other side. The bell turns toward you.',3000); m.mode='hunt'; m.seenAt=t; m.tx=player.x; m.tz=player.z; } }
+  Sense.decay(dt); Move.tick(dt); Task.tick(); Rooms.tick(dt); Fishing.tick(t,dt); Watchmen.tick(t,dt); Toller.tick(t,dt); Under.tick(t,dt); Foes.tick(t,dt); Arms.tick(t); Brew.tick(t,dt); Street.tick(t,dt); Warrants.tick(); Feats.tick(t); People.tick(t); People.eyes(); jobsTick(dt);
+  for(const s of P.spells){ if(s.lifeSeen)continue; const q=Foes.list.find(f=>f.hp>0&&f.state!=='held'&&Math.hypot(f.x-s.g.position.x,f.z-s.g.position.z)<.95); if(q){ s.lifeSeen=true; if(S.nerve<5){ q.mad=true; say('It goes out against them. You have no nerve left to put behind it.',2200); continue; } Foes.hurt(q,11,0,0); L.nerve(-4); Sound.play('hit',{x:q.x,y:q.y+1,z:q.z}); continue; } const m=Toller.nearest(); if(m&&Math.hypot(s.g.position.x-m.x,s.g.position.z-m.z)<1.4){ s.lifeSeen=true; Sense.makeNoise(1); say('It goes through the shroud and out the other side. The bell turns toward you.',3000); m.mode='hunt'; m.seenAt=t; m.tx=player.x; m.tz=player.z; } }
+  if(FX.on('brave'))S.nerve=Math.max(S.nerve,92);
   if(S.nerve<=0&&Math.random()<dt*.12){ Sound.play('heart'); Move.slow=.7; }
   if(S.blood<=0&&!UI.isOpen())Trouble.death(S.belly<=0?'of not eating, in a city with 28 grocers':'');
 });
-P.hooks.offers.push(room=>{ if(!on()||UI.isOpen())return []; const out=[...People.roomOffers(),...Rooms.offers(room)]; if(room)out.push(...Venues.offers(room)); else out.push(...Near.offers(),...Board.offers(),...Graves.offers(),...Runes.offers(),...Fishing.offers(),...Pockets.offers(),...Toller.offers()); return out; });
+P.hooks.offers.push(room=>{ if(!on()||UI.isOpen())return []; if(Under.active())return [...Under.offers(),...Foes.offers()]; const out=[...People.roomOffers(),...Rooms.offers(room)]; if(room)out.push(...Venues.offers(room)); else out.push(...Near.offers(),...Board.offers(),...Graves.offers(),...Runes.offers(),...Fishing.offers(),...Pockets.offers(),...Toller.offers(),...Under.offers(),...Foes.offers(),...Watchmen.offers(),...Street.offers(),...Sites.offers()); return out; });
 P.hooks.door.push(rec=>{ if(!on())return false; const d=World.byRec.get(rec); if(!d||P.interior()===rec)return false; const D=S.deeds[d.key];
   if(d.venue||D&&D.mode!=='let'){ E.cells.enter(rec); Sound.play('open'); return true; }
   if(d.vacant&&!D){ say('Shut up and empty. A card in the window names a price. (B)',3400); return true; }
   return false; });
 P.hooks.label.push((rec,inside)=>{ if(!on()||inside)return null; const d=World.byRec.get(rec); if(!d||d.kind==='shop'&&!S.deeds[d.key])return null; const D=S.deeds[d.key]; if(D&&D.mode!=='let')return (S.home===d.key?'go in, home':'go in at '+d.called); if(d.venue)return 'go in at '+d.called; if(d.vacant&&!D)return 'look in at '+d.called+' (empty)'; return (rec.kind==='cell'&&isStill()?'knock at ':'enter ')+d.called; });
 P.hooks.choices.push(npc=>People.choices(npc));
-P.hooks.cast.push(()=>on()&&Fishing.active());
+P.hooks.cast.push(()=>on()&&(Fishing.active()||(Arms.near()&&Arms.swing())));
 P.hooks.watch.push((w,t)=>Days.bell(w,t));
 // ---- keys. Caught before the city's own, and only the ones a life uses.
 addEventListener('keydown',e=>{ const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -53,13 +54,14 @@ addEventListener('keydown',e=>{ const a=document.activeElement; if(a&&/INPUT|TEX
   if(e.repeat)return;
   if(e.code==='KeyC'){ crouch.on=!crouch.on; }
   else if(e.code==='KeyB'){ const r=P.interior(), d=r?World.byRec.get(r):Near.door(); if(d&&(L.WARDS[d.ward]))Desk.deed(d); else say('No door here that anyone could sell you.',2200); }
-  else if(e.code==='KeyQ')Spells.cast(); else if(e.code==='KeyX')Spells.next();
+  else if(e.code==='KeyQ')Spells.cast(); else if(e.code==='KeyX')Spells.next(); else if(e.code==='KeyV')Arms.draw(); else if(e.code==='KeyT'){ Arms.next(); say('In your hand: '+L.ARMS[Arms.id()].name+'.',1600); }
+  else if(e.code==='KeyG'){ if(L.has('marshfire'))Brew.lob(); else return; } else if(e.code==='KeyH')Brew.mend(); else if(e.code==='KeyR'&&S.flags.bell&&!P.interior()){ if(P.now()-(S.rang||-99)<20){ say('It is still ringing.',1200); return; } S.rang=P.now(); Sound.handbell({x:player.x,y:player.y+1.4,z:player.z},.8); Toller.stun(9); L.nerve(6); say('You ring it, once. Whatever was coming thinks better of it.',2600); }
 },true);
 addEventListener('keyup',e=>{ if(e.code==='KeyE')Fishing.key(false); },true);
 E.renderer.domElement.addEventListener('mousedown',()=>{ if(on()&&Fishing.active())Fishing.key(true); }); addEventListener('mouseup',()=>Fishing.key(false));
 addEventListener('pagehide',()=>on()&&L.save()); document.addEventListener('visibilitychange',()=>{ if(document.hidden&&on())L.save(); });
 
-Runes.lay();
-if(L.load())Days.start(false);
+Runes.lay(); Under.lay();
+if(L.load()){ delete S.under; Days.start(false); }
 E.warmShaders();
-E.life={L,World,Sense,Move,Rooms,Locks,Pockets,Watchmen,Fishing,Graves,Runes,Toller,Spells,Home,Near,People,Desk,UI,HUD,Days,Venues,Board,Task,Trouble,FX,crouch,Sound,state:()=>S};
+E.life={L,World,Sense,Move,Rooms,Locks,Pockets,Watchmen,Fishing,Graves,Runes,Toller,Spells,Home,Near,People,Desk,UI,HUD,Days,Venues,Board,Task,Trouble,FX,crouch,Sound,Under,Foes,Arms,Street,Warrants,Sites,Brew,Feats,state:()=>S};

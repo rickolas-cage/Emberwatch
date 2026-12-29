@@ -14,7 +14,7 @@ const Toller=(()=>{
     const hand=new THREE.Group(); hand.position.set(0,-1.32,.02); hand.add(cyl(.02,.02,.2,5,M.wood,0,0,0)); const hb=new THREE.Mesh(new THREE.LatheGeometry([[.13,0],[.1,.06],[.075,.16],[0,.2]].map(p=>new THREE.Vector2(...p)),9),bronze); hb.position.y=-.3; hand.add(hb); right.add(hand);
     g.visible=false; scene.add(g); return {g,head,left,right,hand,x:0,z:0,yaw:0,mode:'off',path:null,pi:0,think:0,ring:0,swing:0,seenAt:-99,ph:0}; }
   const get=i=>made[i]||(made[i]=build());
-  const count=()=>S.toller===undefined?1:S.toller;
+  const count=()=>S.flags.quiet?0:S.toller===undefined?1:S.toller;
   function place(m){ for(let i=0;i<24;i++){ const a=Math.random()*6.283,r=85+Math.random()*50,x=player.x+Math.cos(a)*r,z=player.z+Math.sin(a)*r; if(x*x+z*z>395*395||P.colliderBlocked(x,z,.7))continue; m.x=x; m.z=z; m.mode='walk'; m.path=null; m.think=0; m.ring=P.now()+2; return true; } return false; }
   function away(){ for(const m of made)if(m){ m.mode='off'; m.g.visible=false; } }
   const nearest=()=>made.filter(m=>m&&m.mode!=='off').sort((a,b)=>dist(a.x,a.z)-dist(b.x,b.z))[0];
@@ -27,7 +27,7 @@ const Toller=(()=>{
       const inside=P.interior(), px=inside?inside.outsideX:player.x, pz=inside?inside.outsideZ:player.z, d=Math.hypot(m.x-px,m.z-pz); if(far&&d>150){ m.mode='off'; m.g.visible=false; continue; }
       m.think-=dt; const lit=Sense.lit(m.x,m.z), n=Sense.noise(), borrowed=L.graft('borrowed')&&Move.speed<9;
       if(m.stun>0){ m.stun-=dt; pose(m,t,dt,0); continue; }
-      if(!inside&&!borrowed&&!FX.on('veil')){ const clear=d<34&&P.npcPathClear(m.x,m.z,px,pz,.05); if(clear&&(d<16||n>.3||Sense.here()>.45)){ if(m.mode!=='hunt'){ m.mode='hunt'; m.ring=0; L.nerve(-6); say('The handbell stops. Then it starts again, faster.',3600); } m.seenAt=t; m.tx=px; m.tz=pz; } else if(n>.55&&d<48){ m.mode=m.mode==='hunt'?'hunt':'drawn'; m.tx=px; m.tz=pz; m.think=Math.min(m.think,.2); } }
+      if(!inside&&!borrowed&&!FX.on('veil')&&!FX.on('dead')&&!(S.mask==='bellmask'&&Move.speed<9)){ const clear=d<34&&P.npcPathClear(m.x,m.z,px,pz,.05); if(clear&&(d<16||n>.3||Sense.here()>.45)){ if(m.mode!=='hunt'){ m.mode='hunt'; m.ring=0; L.nerve(-6); say('The handbell stops. Then it starts again, faster.',3600); } m.seenAt=t; m.tx=px; m.tz=pz; } else if(n>.55&&d<48){ m.mode=m.mode==='hunt'?'hunt':'drawn'; m.tx=px; m.tz=pz; m.think=Math.min(m.think,.2); } }
       if(m.mode==='hunt'&&t-m.seenAt>6){ m.mode='drawn'; m.think=0; }
       if(inside&&d<30&&m.mode==='hunt'){ m.mode='wait'; m.until=t+(S.home&&World.byRec.get(inside)?.key===S.home&&S.deeds[S.home]?.up.bell?1.5:15+Math.random()*14); m.tx=px; m.tz=pz; m.think=0; }
       if(m.mode==='wait'){ if(t>m.until||!inside){ m.mode=inside?'leave':'hunt'; m.seenAt=t; m.think=0; } }
@@ -38,7 +38,7 @@ const Toller=(()=>{
       let mv=0; const p=m.path&&m.path[m.pi]; if(p){ const dx=p[0]-m.x,dz=p[1]-m.z,q=Math.hypot(dx,dz); if(q<.7){ m.pi++; if(m.pi>=m.path.length)m.path=null; } else { const st=Math.min(q,speed*dt); m.x+=dx/q*st; m.z+=dz/q*st; m.want=Math.atan2(dx,dz); mv=speed; } } else if(m.mode==='wait')m.want=Math.atan2(px-m.x,pz-m.z);
       pose(m,t,dt,mv);
       const gap=m.mode==='hunt'?.62:m.mode==='wait'?2.1:m.mode==='drawn'?2.6:4.6; if(t>m.ring){ m.ring=t+gap*(.8+Math.random()*.5); m.swing=1; Sound.handbell({x:m.x,y:1.6,z:m.z},m.mode==='hunt'?.62:.5); }
-      if(!inside&&!borrowed){ dread=Math.max(dread,L.clamp(1-(d-3)/26,0,1)); if(d<15&&!FX.on('veil')){ L.nerve(-dt*3.4*(1-d/19)); Move.slow=Math.min(Move.slow,.5+.5*L.clamp((d-4)/11,0,1)); if(Math.floor(t*1.6)!==Math.floor((t-dt)*1.6))Sound.play('heart'); } if(d<1.75&&!UI.isOpen())take(m); }
+      if(!inside&&!borrowed){ dread=Math.max(dread,L.clamp(1-(d-3)/26,0,1)); if(d<15&&!FX.on('veil')&&!FX.on('dead')){ L.nerve(-dt*3.4*(1-d/19)); Move.slow=Math.min(Move.slow,.5+.5*L.clamp((d-4)/11,0,1)); if(Math.floor(t*1.6)!==Math.floor((t-dt)*1.6))Sound.play('heart'); } if(d<1.75&&!UI.isOpen()&&!FX.on('dead')&&!(S.mask==='bellmask'&&m.mode!=='hunt'))take(m); }
     } HUD.dread(dread); }
   function pose(m,t,dt,mv){ if(m.want!==undefined)m.yaw+=Math.atan2(Math.sin(m.want-m.yaw),Math.cos(m.want-m.yaw))*Math.min(1,dt*(m.mode==='hunt'?8:2.4)); m.ph+=dt*mv*1.5; m.swing=Math.max(0,m.swing-dt*2.1); const g=m.g; g.visible=dist(m.x,m.z)<150&&!P.interior(); g.position.set(m.x,Math.abs(Math.sin(m.ph))*.05,m.z); g.rotation.y=m.yaw; m.head.rotation.z=Math.sin(t*.8)*.08+Math.sin(m.swing*18)*m.swing*.22; m.head.rotation.x=m.mode==='hunt'?.3:.05; m.hand.rotation.x=Math.sin(m.swing*24)*m.swing*.9; m.left.rotation.x=m.mode==='hunt'?-1.5:Math.sin(m.ph)*.18; m.right.rotation.x=-1.05+Math.sin(m.swing*24)*m.swing*.25; }
   // What it takes when it reaches you.
@@ -48,5 +48,5 @@ const Toller=(()=>{
   // Put something down for it.
   function offering(){ const r=Object.keys(S.sat).filter(id=>['relic','organ'].includes(L.item(id).cat)||id==='ring').sort((a,b)=>L.market.value(a)-L.market.value(b)); return r[0]; }
   function offers(){ const m=nearest(); if(!m||P.interior()||dist(m.x,m.z)>30)return []; const id=offering(); if(!id)return []; return [{x:player.x,z:player.z,r:2,bias:1,label:'put down the '+L.item(id).name+' and back away',button:'LEAVE IT',act:()=>{ L.take(id); if(L.market.value(id)<16&&Math.random()<.5){ say('It bends to look at what you left, for a long time. It is not enough.',3600); m.stun=3.5; return; } fed=true; m.mode='off'; m.g.visible=false; Sound.handbell({x:m.x,y:1.6,z:m.z},.4); say('It bends, and takes the '+L.item(id).name+' in both hands like something that was lent. The ringing goes away down the street.',5600); L.note('You paid the Toller with a '+L.item(id).name+'. It let the city alone for the night.'); }}]; }
-  return {tick,away,offers,nearest,made,place,get,take,near:()=>{ const m=nearest(); return !!m&&dist(m.x,m.z)<34&&m.mode==='hunt'; },stun:s=>{ for(const m of made)if(m&&m.mode!=='off'){ m.stun=s; m.mode='walk'; m.path=null; } },ringBack:()=>{ fed=true; }};
+  return {build,tick,away,offers,nearest,made,place,get,take,near:()=>{ const m=nearest(); return !!m&&dist(m.x,m.z)<34&&m.mode==='hunt'; },stun:s=>{ for(const m of made)if(m&&m.mode!=='off'){ m.stun=s; m.mode='walk'; m.path=null; } },ringBack:()=>{ fed=true; }};
 })();

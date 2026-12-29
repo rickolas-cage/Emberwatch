@@ -37,14 +37,14 @@ const Rooms=(()=>{
     if(cur.mode==='burgle'||cur.mode==='empty'){
       for(const s of cur.sleepers){ if(cur.woke)break; const d=dist(s.g.position.x,s.g.position.z), n=Sense.noise(); cur.alarm+=dt*rate()*n*46/(1+d*.55); if(d<1&&!crouch.on)cur.alarm+=dt*14*rate(); }
       if(cur.mode==='burgle'&&cur.d.kind==='shop')cur.alarm+=dt*rate()*Sense.noise()*9;
-      if(cur.sleepers.length||cur.d.kind==='shop'){ cur.alarm=Math.max(0,cur.alarm-dt*2.2); if(cur.alarm>=100)wake('noise'); }
+      if(cur.sleepers.length||cur.d.kind==='shop'){ cur.alarm=Math.max(0,cur.alarm-dt*2.2*(L.crew.has('eyes')?1.6:1)); if(cur.alarm>=100)wake('noise'); }
       if(cur.mode==='empty'&&!cur.woke&&P.now()-cur.at>cur.back){ if(cur.taken||Task.busy()){ wake('home'); } else { say('The door opens. Someone with a basket stops, looks at the number, and looks at you. “Wrong house, love.”',4600); cur.back=Infinity; cur.home=true; } }
-      else if(cur.mode==='empty'&&!cur.warned&&P.now()-cur.at>cur.back-7){ cur.warned=true; Sound.play('pin',{x:cur.rec.insideX,z:cur.rec.insideZ+1,y:player.y+1}); say('Steps outside. A key, looking for its hole.',3200); }
+      else if(cur.mode==='empty'&&!cur.warned&&P.now()-cur.at>cur.back-(L.crew.has('eyes')?16:7)){ cur.warned=true; Sound.play('pin',{x:cur.rec.insideX,z:cur.rec.insideZ+1,y:player.y+1}); say('Steps outside. A key, looking for its hole.',3200); }
       if(cur.woke&&P.now()-cur.woke>7){ cur.woke=P.now()-4; if(L.hurt(13,'beaten'))Trouble.death('in someone else’s kitchen'); else say(L.pick(['A poker, mostly.','They have found the good poker.','Something iron. You are losing this.'],Math.random),2400); }
     } }
   function rummage(spot){ const d=cur.d, slow=(L.graft('widowhands')?.55:1)*(crouch.on?1.35:1); if(cur.home){ say('They are standing right there.',2400); return; }
     Task.start({label:'Going through '+NAMES[spot.k][0],secs:(1.3+L.unit(d.key,spot.i)*1.5)*slow,noise:crouch.on?.24:.5,sound:'drawer',stay:2.2,done:()=>{
-      const rec=record(d.key)||(S.doorDay[d.key]={e:epochOf(d.key),got:[]}); if(rec.got.includes(spot.i))return; const c=contents(d,spot); rec.got.push(spot.i); const got=[];
+      const rec=record(d.key)||(S.doorDay[d.key]={e:epochOf(d.key),got:[]}); if(rec.got.includes(spot.i))return; const c=contents(d,spot); rec.got.push(spot.i); const got=[...L.story.did('drawer',{ward:d.ward})];
       for(const J of L.jobs.wants('steal',{key:d.key}))if(spot.i===L.hash(J.id)%Math.max(1,cur.spots.length)){ if(L.give(J.item,1,{force:true})){ J.have=true; got.push('the '+L.item(J.item).name+' you were sent for'); } }
       if(c.coin){ L.earn(c.coin,'theft'); got.push(L.money(c.coin)); }
       for(const [id,n] of c.items){ const g=L.give(id,n); if(g){ got.push((g>1?g+' × ':'')+L.item(id).name); if(L.item(id).taint)L.taint(L.item(id).taint); } else got.push(L.item(id).name+', too much to carry'); }
@@ -70,9 +70,9 @@ const Task=(()=>{ let t=null; return {
 // ---- being caught, and dying -----------------------------------------------------------
 const Trouble=(()=>{
   function crime(what,ward,by,seen){ if(!L.WARDS[ward])return; L.wanted(ward,by); if(seen.length){ S.bounty+=Math.round(by*.8); const v=seen[0]; L.like(v.name,-14,what); say(v.name+' saw that.',2800); } L.taint(what==='burglary'?.6:.3); if(what!=='grave')L.market.act('theft',.5); }
-  function death(why){ if(!S||UI.isOpen('death'))return; Sound.play('toll'); Task.cancel(); const r=L.days.die(why); const h=World.halls['The Cold Assay'].rec; Move.to(h.insideX,h.insideZ); Toller.away(); Watchmen.clear(); UI.death(why,r); L.save(); }
+  function death(why){ if(!S||UI.isOpen('death'))return; Sound.play('toll'); Task.cancel(); Under.lose(); Foes.clear(); Street.finish(); const r=L.days.die(why); const h=World.halls['The Cold Assay'].rec; Move.to(h.insideX,h.insideZ); Toller.away(); Watchmen.clear(); UI.death(why,r); L.save(); }
   function arrest(){ if(UI.isOpen())return; Watchmen.stand(); UI.arrest(); }
-  function gaol(){ S.arrests++; L.market.act('arrest'); const hot=L.hotHeld().filter(id=>!(L.graft('gullet')&&L.item(id).cat!=='organ')); for(const id of hot){ delete S.sat[id]; delete S.age[id]; } S.bounty=0; for(const w in S.heat)S.heat[w]=Math.max(0,S.heat[w]-45); L.nerve(-22); Watchmen.clear();
+  function gaol(){ S.arrests++; L.market.act('arrest'); const hot=L.hotHeld().filter(id=>!(L.graft('gullet')&&L.item(id).cat!=='organ')); for(const id of hot){ delete S.sat[id]; delete S.age[id]; } S.bounty=0; for(const w in S.heat)S.heat[w]=Math.max(0,S.heat[w]-45); L.nerve(-22); Watchmen.clear(); Foes.clear('street'); Street.finish();
     const h=World.halls['The Northwatch Guild'].rec; L.days.sleep(null); E.setWatch('labour'); Move.to(h.outsideX,h.outsideZ); L.note('A night in the Northwatch cells. They kept your belt, and '+(hot.length?'everything that was not yours.':'found nothing else to keep.')); }
   return {crime,death,arrest,gaol};
 })();
