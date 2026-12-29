@@ -75201,7 +75201,7 @@ const NPC_STYLE_COUNTS={glasses:0,hairLocks:0,cuffs:0,sockBands:0,moonPale:0,sky
 //   - knee joints, and a cheaper version of each figure for far away.
 // Colours ride in the vertices as sRGB bytes (two per vertex) and the shader
 // decodes them, so one material and one atlas serve the whole population.
-const NPC_KIT_VERSION='npc-kit-r170';
+const NPC_KIT_VERSION='npc-kit-r196';
 const NPC_TILE=Object.freeze({solid:0,tartan:1,gingham:2,windowpane:3,tartanDark:4,stripe:5,stripeThin:6,pinstripe:7,knit:8,cable:9,linen:10,leather:11,fleece:12,quilt:13,lace:14,dots:15,floral:16,twill:17,patch:18,hemband:19,hair:20,hairCurl:21,wood:22,metal:23,chain:24,scale:25,fur:26,candy:27,emblem:28,feather:29,iris:30,face0:32});
 const NPC_FACE_COUNT=32;
 const NPC_FACES_MEN=[...Array(NPC_FACE_COUNT).keys()].filter(i=>i%3);   // (r166) every third face, with the heavier lashes, is a woman's
@@ -75236,7 +75236,11 @@ function npcMaskTiles(){
     return [0,g,0]; };                                                                                          // cable knit
   T[10]=(u,v)=>[0,npcNoise(u,v,16,3)*.12+tw(u,v,64)*.05,0];                                                     // linen
   T[11]=(u,v)=>[0,npcNoise(u,v,8,5)*.16+npcNoise(u,v,32,6)*.08,band(pd(v,.06),.005)*(fr(u*16)<.55?.3:0)];       // leather, a stitched seam
-  T[12]=(u,v)=>[0,Math.max(0,npcNoise(u,v,12,7)-.4)*.5+npcNoise(u,v,40,8)*.1,npcNoise(u,v,20,9)*.12];         // fleece
+  // fleece: tufts, each lit at its middle and dark between; plain noise at
+  // this size showed its own grid, and a cloak of it looked like camouflage
+  T[12]=(u,v)=>{ const n=11, x=u*n, y=v*n, ix=Math.floor(x), iy=Math.floor(y); let d=9;
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){ const p=((ix+a)%n+n)%n, q=((iy+b)%n+n)%n; d=Math.min(d,Math.hypot(ix+a+.2+.6*npcHash(p,q,7)-x,iy+b+.2+.6*npcHash(p,q,8)-y)); }
+    return [0,.3*sm(.2,.8,d)+npcNoise(u,v,40,8)*.06,.07*(1-sm(0,.4,d))]; };
   T[13]=(u,v)=>{ const d1=pd(fr((u+v)*2),0),d2=pd(fr((u-v)*2),0),m=Math.min(d1,d2);
     return [0,Math.max(band(d1,.02),band(d2,.02))*.5+.1*(1-Math.min(1,m*4)),0]; };                            // quilting
   T[14]=(u,v)=>{                                                                                                // lace, along a hem
@@ -75257,7 +75261,7 @@ function npcMaskTiles(){
   T[21]=(u,v)=>{ const w=band(pd(fr(u*6+.15*Math.sin(Math.PI*2*v*4)),.5),.12,.05),hl=band(Math.abs(fr(v*4)-.3),.08,.05)*.6;
     return [hl,w*.3+npcNoise(u,v,16,16)*.08,0]; };                                                             // curls
   T[22]=(u,v)=>[0,band(pd(fr(u*5+npcNoise(u,v,3,17)*.6),.5),.08)*.3+npcNoise(u,v,24,18)*.08,0];                // wood
-  T[23]=(u,v)=>[0,npcNoise(u,v,24,19)*.08+sm(.6,1,v)*.1,band(pd(fr(u*3+v*.2),.3),.04)*.4];                     // metal
+  T[23]=(u,v)=>[0,npcNoise(u,v,24,19)*.07+npcNoise(u,v,5,33)*.12,Math.exp(-((pd(u*2,.3)/.09)**2))*.24];         // metal: worn, with a soft sheen
   T[24]=(u,v)=>{ const r=Math.hypot(fr(u*8)-.5,fr(v*8+(Math.floor(u*8)%2)*.5)-.5); return [0,r<.22?.45:0,band(Math.abs(r-.32),.07)*.4]; };
   T[25]=(u,v)=>{ const row=Math.floor(v*4),x=fr(u*4+(row%2)*.5)-.5,y=fr(v*4); const r=Math.hypot(x,y-1);
     return [0,band(Math.abs(r-.62),.05)*.45+(1-y)*.1,0]; };                                                    // scale armour
@@ -75265,7 +75269,7 @@ function npcMaskTiles(){
   T[27]=(u,v)=>[fr((u+v)*3)<.5?1:0,0,0];                                                                       // candy stripes
   T[28]=(u,v)=>{ const r=Math.hypot(u-.5,v-.62),th=Math.atan2(v-.62,u-.5),star=r<.11*(.55+.45*Math.cos(5*th));
     return [v<.24?1:0,band(Math.abs(r-.19),.018)*.4,star||band(Math.abs(r-.19),.01)?.85:0]; };                 // the watch's emblem
-  T[29]=(u,v)=>[0,band(pd(fr(v*10-Math.abs(u-.5)*3),0),.08)*.22+sm(.38,.5,Math.abs(u-.5))*.25,band(Math.abs(u-.5),.018)*.7];
+  T[29]=(u,v)=>[0,band(pd(fr(v*10-Math.abs(u-.5)*3),0),.1,.08)*.12+sm(.38,.5,Math.abs(u-.5))*.25,band(Math.abs(u-.5),.018)*.7];
   for(let i=0;i<NPC_FACE_COUNT;i++)T[NPC_TILE.face0+i]=npcFaceTile(i,sm,band);
   T[NPC_TILE.iris]=npcIrisTile(sm);
   return T;
@@ -75322,37 +75326,37 @@ function npcIrisTile(sm){
     return [R,G,B];
   };
 }
+// The tiles are the layers of an array texture, so each repeats on its own.
+// They were squares of one atlas, and a pattern's repeat sampled across a
+// square's edge into its neighbour once the mip levels and the anisotropy
+// widened the footprint: a pale dashed line at every repeat of every stripe,
+// check and seam of leather in the city.
 function npcMaskAtlas(){
-  const T=128,N=8,S=T*N,cv=document.createElement('canvas'); cv.width=cv.height=S;
-  const cx=cv.getContext('2d'),img=cx.createImageData(S,S),d=img.data,tiles=npcMaskTiles();
-  for(let t=0;t<N*N;t++){
+  const T=128,N=64,d=new Uint8Array(T*T*N*4),tiles=npcMaskTiles();
+  for(let t=0;t<N;t++){
     const f=tiles[t]; if(!f)continue;
-    const col=t%N,row=(t/N)|0;
     for(let py=0;py<T;py++)for(let px=0;px<T;px++){
-      const r=f((px+.5)/T,1-(py+.5)/T), i=((row*T+py)*S+col*T+px)*4;
+      const r=f((px+.5)/T,(py+.5)/T), i=((t*T+py)*T+px)*4;
       d[i]=r[0]*255; d[i+1]=r[1]*255; d[i+2]=r[2]*255; d[i+3]=255;
     }
   }
-  cx.putImageData(img,0,0);
-  const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.NoColorSpace; tex.anisotropy=4; tex.needsUpdate=true;
+  const tex=new THREE.DataArrayTexture(d,T,T,N);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.magFilter=THREE.LinearFilter; tex.minFilter=THREE.LinearMipmapLinearFilter; tex.generateMipmaps=true;
+  tex.colorSpace=THREE.NoColorSpace; tex.anisotropy=4; tex.needsUpdate=true;
   return tex;
 }
 // One material for every resident. Its colour is the vertices' two colours
 // worked through the tile under each pixel: R mixes in the second colour, G
-// darkens, B lightens to ivory. Pattern coordinates repeat inside the tile,
-// and textureGrad keeps the mip level of the unwrapped coordinates, so the
-// repeat leaves no seam.
+// darkens, B lightens to ivory.
 const NPC_KIT_MASKS=npcMaskAtlas();
 const NPC_KIT_MAT=new THREE.MeshStandardMaterial({roughness:.9,metalness:0,vertexColors:true});
 NPC_KIT_MAT.onBeforeCompile=shader=>{
   shader.uniforms.uNpcMask={value:NPC_KIT_MASKS};
   shader.vertexShader='attribute vec3 color2;\nattribute vec2 tile;\nvarying vec3 vNpcColor2;\nvarying vec2 vNpcTile;\nvarying vec2 vNpcPat;\n'+
     shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  vNpcColor2=color2; vNpcTile=tile; vNpcPat=uv;');
-  shader.fragmentShader='uniform sampler2D uNpcMask;\nvarying vec3 vNpcColor2;\nvarying vec2 vNpcTile;\nvarying vec2 vNpcPat;\n'+
+  shader.fragmentShader='uniform mediump sampler2DArray uNpcMask;\nvarying vec3 vNpcColor2;\nvarying vec2 vNpcTile;\nvarying vec2 vNpcPat;\n'+
     shader.fragmentShader.replace('#include <color_fragment>',`
-  vec2 npcF=fract(vNpcPat);
-  vec2 npcA=(vec2(vNpcTile.x,7.0-vNpcTile.y)+0.016+npcF*0.968)/8.0;
-  vec4 npcM=textureGrad(uNpcMask,npcA,dFdx(vNpcPat)*0.121,dFdy(vNpcPat)*0.121);
+  vec4 npcM=texture(uNpcMask,vec3(vNpcPat,floor(vNpcTile.x+0.5)+8.0*floor(vNpcTile.y+0.5)));
   vec3 npcC=mix(pow(vColor.rgb,vec3(2.2)),pow(vNpcColor2,vec3(2.2)),npcM.r);
   npcC*=1.0-npcM.g*0.86;
   npcC=mix(npcC,vec3(0.70,0.67,0.62),npcM.b);
@@ -75404,9 +75408,13 @@ NpcMesh.prototype.surf=function(nu,nv,wrap,P,paint,opt={}){
       const a=pts[i][jp],b=pts[i][jm],c=pts[ip][j],d=pts[im][j];
       const tx=a[0]-b[0],ty=a[1]-b[1],tz=a[2]-b[2],sx=c[0]-d[0],sy=c[1]-d[1],sz=c[2]-d[2];
       let nx=sy*tz-sz*ty,ny=sz*tx-sx*tz,nz=sx*ty-sy*tx,L=Math.hypot(nx,ny,nz);
-      if(L<1e-10){ nx=sx;ny=sy;nz=sz; if(i===0){nx=-nx;ny=-ny;nz=-nz;} L=Math.hypot(nx,ny,nz)||1; }
+      // (a pole's outward is along the surface whichever way it is wound:
+      // turned over with the rest, it lit backwards, a dark dot on every
+      // fingertip, toe and crown)
+      let ps=sg; if(L<1e-10){ ps=1; const o=pts[i===0?ip:im]; let ax=0,ay=0,az=0; for(let k=0;k<nu;k++){ ax+=o[k][0]; ay+=o[k][1]; az+=o[k][2]; }
+        nx=pts[i][j][0]-ax/nu; ny=pts[i][j][1]-ay/nu; nz=pts[i][j][2]-az/nu; L=Math.hypot(nx,ny,nz); if(L<1e-9){ ny=1; L=1; } }
       const q=pts[i][j], uv=UV(j/nu,i/nv,q);
-      this.vert(q[0],q[1],q[2],sg*nx/L,sg*ny/L,sg*nz/L,uv[0],uv[1],paint,KS?KS(j/nu,i/nv,q):1);
+      this.vert(q[0],q[1],q[2],ps*nx/L,ps*ny/L,ps*nz/L,uv[0],uv[1],paint,KS?KS(j/nu,i/nv,q):1);
     }
     for(let i=0;i<nv;i++)for(let j=0;j<nu;j++){
       const a=base+i*cols+j,b=a+1,c=a+cols+1,d=a+cols;
@@ -75703,8 +75711,8 @@ function npcBuildHead(m,spec,detail){
   hs.F=F; hs.face=(x,y)=>{ const r=hs.at(y), cs=Math.sqrt(Math.max(0,1-(x/(r[1]||1))**2)), front=Math.max(0,Math.min(1,(cs-.15)/.5));
     return r[5]+r[2]*cs+(detail>.3?front*npcFaceRow(y/H,F)(x/H)*H:0); };
   const plain=npcPaint(spec.skin,spec.skin);
-  // ears
-  for(const s of[-1,1]){
+  // ears, unless a hood covers them
+  if(!spec.hat||spec.hat.kind!=='hood')for(const s of[-1,1]){
     const r=hs.at(.17*H), ex=s*(r[1]-.004*H);
     if(spec.ears==='elf')
       m.tube([[ex,.165*H,-.012*H],[ex+s*.03*H,.195*H,-.028*H],[ex+s*.058*H,.235*H,-.048*H],[ex+s*.08*H,.265*H,-.066*H]],
@@ -75735,8 +75743,7 @@ function npcHairLine(style){
 function npcCap(m,hs,line,off,paint,detail,opt={}){
   // A shell over the head from the crown down to `line` [front, side, back].
   const H=hs.H,[yf,ys,yb]=line,top=hs.top-.004*H;
-  const hl=th=>{ const cs=-Math.cos(th); if(opt.hood){ return cs>.55?yb*H+((yf-yb)*H)*((cs-.55)/.45):cs>0?ys*H:ys*H+(yb-ys)*H*(-cs); }
-    return cs>0?ys*H+(yf-ys)*H*Math.pow(cs,1.6):ys*H+(yb-ys)*H*Math.pow(-cs,.8); };
+  const hl=th=>{ const cs=-Math.cos(th); return cs>0?ys*H+(yf-ys)*H*Math.pow(cs,1.6):ys*H+(yb-ys)*H*Math.pow(-cs,.8); };
   const nu=npcSeg(detail,18,8), nv=npcSeg(detail,6,3);
   m.surf(nu,nv,true,(t,s)=>{ const th=t*Math.PI*2, y=top+(hl(th)-top)*Math.pow(s,.85); const p=hs.point(th,Math.max(y,hs.rings[0][0]),off*(opt.flare?1+s*opt.flare:1)); return [p[0],p[1],p[2]]; },
     paint,{uRep:opt.uRep||3,vRep:opt.vRep||1,flip:true,two:opt.two});
@@ -75752,6 +75759,16 @@ function npcLock(m,hs,L,paint,seg){
     // (r166) chunkier: a lock is a clump, not a ribbon
     const taper=t<.3?1+t*.4:Math.max(.08,1.12-(t-.3)*1.5); rad.push([L.w*H*taper*.62,L.t*H*Math.max(.35,1-t*.55)*.75]); }
   rad[n-1]=[0,0];
+  // A thick lock (a pigtail, a ponytail) is closed at its root and tied there:
+  // it was an open tube, cut square, standing off the head.
+  if(L.t>=.05){
+    const a=pts[0], b=pts[1], d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], l=Math.hypot(d[0],d[1],d[2])||1, w=L.w*H*.62, th=L.t*H*.75;
+    rad[0]=[w*.6,th*.6]; rad[1]=[w*.98,th*.98];
+    pts.unshift([a[0]-d[0]/l*.012*H,a[1]-d[1]/l*.012*H,a[2]-d[2]/l*.012*H]); rad.unshift([w*.45,th*.45]);
+    pts.unshift([a[0]-d[0]/l*.02*H,a[1]-d[1]/l*.02*H,a[2]-d[2]/l*.02*H]); rad.unshift([0,0]);
+    const at=k=>[a[0]+d[0]/l*k*H,a[1]+d[1]/l*k*H,a[2]+d[2]/l*k*H], tie=npcPaint(0x3a2418,0x3a2418);
+    m.tube([at(.0),at(.004),at(.018),at(.022)],[[w*.6,th*.6],[w*.78,th*.8],[w*.78,th*.8],[w*.6,th*.6]],seg+1,tie,{ref:[p[3],p[4],p[5]]});
+  }
   // (r166) The hair tile's sheen sits a third of the way down it. A lock used
   // the whole tile along its length, so long hair had a pale band across it at
   // the shoulders. A lock uses the tile's top quarter: the strands without the
@@ -75794,9 +75811,14 @@ function npcHairLocks(style,hs,spec){
 function npcBuildHair(m,hs,spec,detail){
   const hr=spec.hair; if(!hr||hr.style==='bald')return;
   const H=hs.H, paint=npcPaint(hr.c,hr.c2,hr.curly?NPC_TILE.hairCurl:NPC_TILE.hair,.3);
-  if(hr.style!=='fringe')npcCap(m,hs,npcHairLine(hr.style),.02*H,paint,detail,{uRep:4,vRep:1});   // (r166) fuller over the skull
+  // Under a hat the hair lies flat, and no lock starts above the hat's rim:
+  // they all used to start at the crown, so a fringe came out through the top
+  // of every helmet, hood, kerchief and cap in the city.
+  const rim=spec.hat?NPC_HAT_RIM[spec.hat.kind]:undefined;
+  if(hr.style!=='fringe')npcCap(m,hs,npcHairLine(hr.style),(rim===undefined?.02:.007)*H,paint,detail,{uRep:4,vRep:1});   // (r166) fuller over the skull
   const locks=npcHairLocks(hr.style,hs,spec), seg=npcSeg(detail,5,3);
-  locks.forEach((L,k)=>{ if(detail>.6||k%(detail>.3?3:4)===0)npcLock(m,hs,L,paint,seg); });
+  if(rim!==undefined)for(const L of locks)if(L.y>rim){ L.y=rim; L.b=Math.min(L.b,.02); }
+  locks.forEach((L,k)=>{ if(rim!==undefined&&L.e[1]>(spec.hat.kind==='hood'?.12:rim-.015))return; if(detail>.6||k%(detail>.3?3:4)===0)npcLock(m,hs,L,paint,seg); });
   if(hr.style==='bun'){ const c=[0,.24*H,-.11*H]; m.loft([[c[1]-.06*H,0,0,0,0,c[2]],[c[1]-.05*H,.05*H,.05*H,.05*H,0,c[2]],[c[1],.07*H,.07*H,.07*H,0,c[2]],[c[1]+.05*H,.05*H,.05*H,.05*H,0,c[2]],[c[1]+.065*H,0,0,0,0,c[2]]],npcSeg(detail,10,6),paint,{uRep:3,vRep:1}); }
   if(hr.style==='braids'&&detail>.6)for(const s of[-1,1]){
     const pts=[],rad=[]; for(let k=0;k<9;k++){ const t=k/8; pts.push([s*(.085-.02*t)*H,(.12-.42*t)*H,(.03+.06*t)*H]); rad.push(k%2?.022*H:.032*H); }
@@ -75806,20 +75828,30 @@ function npcBuildBeard(m,hs,spec,detail){
   const bd=spec.beard; if(!bd)return;
   const H=hs.H, paint=npcPaint(bd.c,bd.c2,NPC_TILE.hair,.25);
   if(bd.style!=='mustache'){
-    // a shell over the jaw and chin, below the mouth
-    m.surf(npcSeg(detail,12,6),3,false,(t,s)=>{ const th=Math.PI+(t-.5)*2.6, y=(.085-.13*s)*H; const p=hs.point(th,Math.max(.0,y),.012*H+s*.012*H); return [p[0],y,p[2]]; },paint,{uRep:3,vRep:1,flip:true});
+    // A shell that follows the jaw: its upper edge under the lip in the middle
+    // and up to the ear at the sides, fullest at the chin, and closed beneath
+    // it. It was a straight band from cheek to neck, over the mouth, and read
+    // as a scarf.
+    const deep=bd.style==='goatee'?.35:1, wide=bd.style==='goatee'?.62:2.75;
+    m.surf(npcSeg(detail,14,6),npcSeg(detail,6,3),false,(t,s)=>{ const u=t*2-1, q=Math.pow(Math.abs(u),1.7), th=Math.PI+u*wide/2;
+      const y0=.057+(bd.style==='goatee'?0:.105*q), y1=-.062*deep+.105*q, y=y0+(y1-y0)*s, full=Math.sin(Math.PI*Math.min(1,.12+s*.88));
+      const p=hs.point(th,Math.max(.022,y)*H,(.009+.03*full*(1-.6*q)*deep)*H), k=1-.4*s*s*s;
+      return [p[0]*k,y*H,(p[2]-.03*H)*k+.03*H]; },paint,{uRep:3,vRep:.25,flip:true});
   }
   const fz=hs.at(.12*H); const mz=fz[5]+fz[2], on=(x,y,o)=>[x*H,y*H,hs.face(x*H,y*H)+o*H];
   // (r169) under the sculpted nose and over the lip, following the face
   for(const s of[-1,1])m.tube([on(s*.004,.1,.007),on(s*.028,.094,.006),on(s*.048,.074,.002)],[[.011*H,.007*H],[.011*H,.007*H],[0,0]],npcSeg(detail,5,3),paint,{ref:[0,1,0]});
-  if(bd.style==='long'||bd.style==='full'){
-    const n=bd.style==='long'?7:5, len=bd.style==='long'?.42:.14;
-    for(let k=0;k<n;k++){ const th=Math.PI+(k/(n-1)-.5)*1.6, p=hs.point(th,.02*H,.02*H);
+  if(bd.style==='long'){
+    const n=7, len=.42;
+    for(let k=0;k<n;k++){ const th=Math.PI+(k/(n-1)-.5)*1.6, p=hs.point(th,.03*H,.006*H);
       m.tube([[p[0],p[1],p[2]],[p[0]*.8,(.02-len*.5)*H,p[2]+.03*H],[p[0]*.55,(.02-len*.85)*H,p[2]+.024*H],[p[0]*.4,(.02-len)*H,p[2]+.02*H]],[[.045*H,.025*H],[.04*H,.02*H],[.03*H,.016*H],[0,0]],npcSeg(detail,5,3),paint,{cap:'round'}); }
   }
   if(bd.style==='goatee')m.tube([[0,.04*H,mz-.01*H],[0,-.02*H,mz-.004*H],[0,-.05*H,mz-.008*H],[0,-.065*H,mz-.01*H]],[[.03*H,.02*H],[.022*H,.016*H],[.016*H,.012*H],[0,0]],5,paint,{cap:'round'});
 }
 // ---- hats -----------------------------------------------------------------------
+// The height on the head, in head units, that a hat of each kind comes down to
+// at the front: the hair starts below it.
+const NPC_HAT_RIM={witch:.245,wizard:.245,wide:.235,beanie:.17,beret:.262,hood:.2,cap:.245,helm:.222,kerchief:.255};
 function npcBrim(m,y,r0,r1,droop,paint,detail,wave=0){
   m.surf(npcSeg(detail,20,10),2,true,(t,s)=>{ const th=t*Math.PI*2,r=r0+(r1-r0)*s; return [Math.sin(th)*r,y-droop*s*s+wave*s*Math.sin(th*3),-Math.cos(th)*r]; },paint,{uRep:4,vRep:1,two:true});
 }
@@ -75845,20 +75877,43 @@ function npcBuildHat(m,hs,spec,detail){
     m.loft([[y-.01*H,.098*H,.1*H,.11*H,0,-.01*H],[y+.01*H,.15*H,.15*H,.15*H,.02*H,-.03*H],[y+.045*H,.16*H,.16*H,.16*H,.03*H,-.035*H],[y+.07*H,.1*H,.1*H,.1*H,.03*H,-.03*H],[y+.08*H,0,0,0,.03*H,-.03*H]],k?14:8,paint,{uRep:3,vRep:1});
     m.tube([[.03*H,y+.075*H,-.03*H],[.03*H,y+.1*H,-.03*H]],[.008*H,.004*H],4,paint);
   }else if(h.kind==='hood'){
-    npcCap(m,hs,[.29,.0,-.09],.035*H,paint,detail,{hood:true,uRep:3,vRep:1,two:true,flare:.5});
+    // A hood of cloth: deep behind, standing a little proud of the brow, open
+    // round the face, drawn in at the throat and spreading onto the shoulders,
+    // with a rolled edge. It was a skin over the skull that ears came through.
+    const R=[[-.13,.19,.165,.18],[-.085,.15,.14,.155],[-.03,.118,.122,.132],[.04,.12,.128,.142],[.11,.131,.136,.158],[.18,.136,.138,.166],[.245,.13,.134,.164],[.3,.104,.118,.142],[.335,.062,.082,.1],[.352,0,0,0]];
+    const nv=k?R.length-1:5, nu=npcSeg(detail,20,8);
+    const at=s=>{ const f=s*(R.length-1), i=Math.min(R.length-2,Math.floor(f)), t=f-i; return R[i].map((v,q)=>v+(R[i+1][q]-v)*t); };
+    const gap=y=>y>.3?0:y>.2?1.02*Math.sqrt((.3-y)/.1):y>.02?1.02-.1*(.2-y)/.18:y>-.085?.92-.62*(.02-y)/.105:.3;
+    const P=(th,r)=>{ const cs=-Math.cos(th); return [Math.sin(th)*r[1]*H,r[0]*H,(cs>=0?r[2]:r[3])*cs*H-.012*H-(r[0]>.3?(r[0]-.3)*.5*H:0)]; };
+    m.surf(nu,nv,false,(t,s)=>{ const r=at(s), g=gap(r[0]); return P(Math.PI+g+(Math.PI*2-2*g)*t,r); },paint,{uRep:3,vRep:2,two:true,ks:(t,s)=>t<.04||t>.96?.82:1});
+    if(detail>.3){ const e=[], n=k?9:5;
+      for(const sd of[1,-1])for(let i=0;i<=n;i++){ const y=-.085+.385*(sd>0?i:n-i)/n; let j=0; while(j<R.length-2&&R[j+1][0]<y)j++; const t=(y-R[j][0])/(R[j+1][0]-R[j][0]), r=R[j].map((v,q)=>v+(R[j+1][q]-v)*t); if(sd<0&&i===0)continue; e.push(P(Math.PI+sd*gap(y),r)); }
+      m.tube(e,e.map(()=>.0085*H),k?5:3,npcPaint(npcDarken(h.c,.12),npcDarken(h.c,.12)),{ref:[0,0,1]}); }
   }else if(h.kind==='wide'){
     npcBrim(m,.235*H,.09*H,.34*H,.03*H,paint,detail);
     m.loft([[.22*H,.11*H,.115*H,.125*H,0,-.012*H],[.3*H,.105*H,.11*H,.12*H,0,-.012*H],[.35*H,.09*H,.095*H,.1*H,0,-.012*H],[.365*H,0,0,0,0,-.012*H]],k?14:8,paint,{uRep:3,vRep:1});
     m.loft([[.235*H,.114*H,.12*H,.13*H,0,-.012*H],[.26*H,.112*H,.118*H,.128*H,0,-.012*H]],k?14:8,band);
   }else if(h.kind==='cap'){
-    m.loft([[.24*H,.102*H,.108*H,.118*H,0,-.012*H],[.29*H,.112*H,.118*H,.12*H,0,-.016*H],[.315*H,.1*H,.1*H,.1*H,0,-.02*H],[.325*H,0,0,0,0,-.02*H]],k?14:8,paint,{uRep:3,vRep:1});
-    m.surf(8,1,false,(t,s)=>{ const th=Math.PI+(t-.5)*1.8,r=(.11+.06*s)*H; return [Math.sin(th)*r,.245*H-.01*H*s,-Math.cos(th)*r-.01*H]; },band,{two:true});
+    // big enough for the head: it was narrower than the hair under it, and
+    // showed as a ring with the crown of the head standing out of it
+    m.loft([[.236*H,.116*H,.112*H,.13*H,0,-.012*H],[.262*H,.12*H,.118*H,.136*H,0,-.013*H],[.3*H,.128*H,.128*H,.138*H,0,-.016*H],[.335*H,.112*H,.115*H,.118*H,0,-.02*H],[.35*H,0,0,0,0,-.02*H]],k?14:8,paint,{uRep:3,vRep:1});
+    m.loft([[.236*H,.119*H,.115*H,.133*H,0,-.012*H],[.258*H,.122*H,.12*H,.138*H,0,-.013*H]],k?14:8,band,{sub:1});
+    m.surf(8,2,false,(t,s)=>{ const th=Math.PI+(t-.5)*1.9,r=(.112+.062*s*Math.sqrt(Math.max(0,1-Math.pow(Math.abs(t*2-1),3))))*H; return [Math.sin(th)*r,(.24-.016*s)*H,-Math.cos(th)*r-.012*H]; },band,{two:true});
   }else if(h.kind==='helm'){
-    npcCap(m,hs,[.22,.17,.12],.03*H,paint,detail,{uRep:2,vRep:1});
-    npcBrim(m,.16*H,.11*H,.19*H,.025*H,paint,detail);
+    // A kettle helm: a dome down to the brow, a comb over it, a riveted band
+    // and a brim that slopes away over the eyes. The brim used to sit at the
+    // height of the eyes and cut every helmed face in half.
+    const steel=npcPaint(h.c,npcLighten(h.c,.35),NPC_TILE.metal,.5), edge=npcPaint(npcDarken(h.c,.28),npcDarken(h.c,.28)), ks=k?16:8, cz=-.012*H;
+    m.loft([[.222*H,.124*H,.118*H,.134*H,0,cz],[.255*H,.124*H,.12*H,.134*H,0,cz],[.3*H,.108*H,.108*H,.118*H,0,cz],[.34*H,.07*H,.072*H,.078*H,0,cz],[.362*H,.026*H,.028*H,.03*H,0,cz],[.368*H,0,0,0,0,cz]],ks,steel,{uRep:1,vRep:1});
+    m.surf(ks,2,true,(t,s)=>{ const th=t*Math.PI*2, sn=Math.sin(th), cs=-Math.cos(th), r=1+.46*s; return [sn*.122*H*r,(.226-.036*s*s)*H,cz+cs*(cs>0?.117:.132)*H*r]; },steel,{uRep:2,vRep:1,two:true,flip:true});
+    if(detail>.3){ m.loft([[.222*H,.128*H,.122*H,.138*H,0,cz],[.24*H,.1275*H,.1225*H,.1375*H,0,cz]],ks,edge,{sub:1});
+      const c=[]; for(let i=0;i<=6;i++){ const a=(i/6-.5)*2.5, r=i===0||i===6?.92:1; c.push([0,.236*H+Math.cos(a)*.132*H*r,cz+Math.sin(a)*.118*H*r]); }
+      m.tube(c,c.map((_,i)=>i===0||i===6?0:[.009*H,.009*H]),5,edge,{ref:[1,0,0]}); }
   }else if(h.kind==='kerchief'){
-    npcCap(m,hs,[.27,.15,.06],.018*H,paint,detail,{uRep:3,vRep:1});
-    m.tube([[0,.07*H,-.11*H],[0,-.02*H,-.12*H],[0,-.09*H,-.11*H]],[[.06*H,.01*H],[.035*H,.008*H],[0,0]],5,paint);
+    // over the hair, knotted at the nape with two short tails
+    npcCap(m,hs,[.262,.15,.06],.026*H,paint,detail,{uRep:3,vRep:1,two:true});
+    const ky=.075*H, kz=-.128*H; m.loft([[ky-.016*H,0,0,0,0,kz],[ky-.008*H,.02*H,.012*H,.014*H,0,kz],[ky+.008*H,.02*H,.012*H,.014*H,0,kz],[ky+.016*H,0,0,0,0,kz]],6,paint,{sub:1});
+    for(const s of[-1,1])m.tube([[s*.006*H,ky-.004*H,kz-.004*H],[s*.022*H,ky-.05*H,kz-.014*H],[s*.034*H,ky-.1*H,kz-.004*H]],[[.014*H,.005*H],[.024*H,.005*H],[.004*H,.003*H]],4,paint,{ref:[0,0,1]});
   }else if(h.kind==='circlet'){
     const pts=[]; for(let i=0;i<=16;i++){ const th=i/16*Math.PI*2, p=hs.point(th,.235*H,.008*H); pts.push([p[0],p[1],p[2]]); }
     m.tube(pts,pts.map(()=>.007*H),4,band);
@@ -75888,14 +75943,26 @@ function npcTorsoRings(d,sh){
   return [
     [hip-.1,0,0,0,0,-.008],[hip-.07,.108*W,.088*W,.1*W,0,-.008],[hip-.02,.156*W*sh.hip,.1*W,.126*W*sh.hip,0,-.008],[hip+.06,.158*W*sh.hip,.1*W,.124*W*sh.hip,0,-.004],
     [hip+.15*T,.134*W*sh.waist,.096*W,.092*W,0,.004],[hip+.25*T,.148*W,.112*W*sh.chest,.1*W,0,.008],[hip+.35*T,.164*W,.124*W*sh.chest,.11*W,0,.008],
-    [hip+.43*T,.18*W*d.sq,.116*W,.114*W,0,.002],[hip+.49*T,.182*W*d.sq,.102*W,.104*W,0,-.006],[hip+.53*T,.126*W*(1+(d.sq-1)*.6),.084*W,.082*W,0,-.008],[hip+.55*T,.08,.076,.074,0,-.004],[hip+.59*T,.062,.06,.06,0,0]
+    // The shoulder line falls from the neck to the arm. It ran level out to the
+    // arm's middle and stopped, and the arm's own cap stood above it.
+    [hip+.43*T,.178*W*d.sq,.116*W,.114*W,0,.002],[hip+.485*T,.158*W*d.sq,.102*W,.104*W,0,-.006],[hip+.53*T,.112*W*(1+(d.sq-1)*.6),.084*W,.082*W,0,-.008],[hip+.555*T,.076,.074,.072,0,-.004],[hip+.59*T,.06,.058,.058,0,0]
   ];
+}
+// A point on the torso at angle th (0 behind, a half turn in front) and height
+// y, standing `off` clear of it: for straps and bands that lie on the body.
+function npcOnTorso(R,th,y,off=0){
+  let k=0; while(k<R.length-2&&R[k+1][0]<y)k++; const a=R[k], b=R[k+1], t=Math.min(1,Math.max(0,(y-a[0])/((b[0]-a[0])||1)));
+  const r=a.map((v,i)=>(v||0)+((b[i]||0)-(v||0))*t), cs=-Math.cos(th), sn=Math.sin(th);
+  return [(r[4]||0)+(r[1]+off)*sn,y,(r[5]||0)+((cs>=0?r[2]:r[3])+off)*cs];
 }
 const npcGrow=(rings,dr,dy=0)=>rings.map(r=>r[1]===0?r.slice():[r[0]+dy,r[1]+dr,r[2]+dr,r[3]+dr,r[4]||0,r[5]||0,r[6]||0,r[7]||0]);
 function npcBuildTorso(m,spec,d,detail){
   const seg=npcSeg(detail,16,8), sub=detail>.6?2:1, R=npcTorsoRings(d,spec.shape), top=spec.top, waistY=R[4][0];
   const skin=npcPaint(spec.skin,spec.skin);
-  m.loft(R.slice(0,5),seg,spec.lower,{sub});                                    // hips and seat: the legwear's top
+  // hips and seat: the legwear's top, drawn in under a skirt or a coat, whose
+  // folds dip inward and let it through in dark diamonds
+  const under=top.len&&top.len!=='waist'?.88:1;
+  m.loft(R.slice(0,5).map((r,i)=>i===4||under===1?r:[r[0],r[1]*under,r[2]*under,r[3]*under,r[4],r[5]]),seg,spec.lower,{sub});
   // (r170) A dress, a robe, or a belted shirt or tunic gathers at the waist
   // in small soft folds that die out toward the chest. Armour does not.
   const gather=detail>.6&&!spec.cuirass&&(top.kind==='dress'||top.kind==='robe'||spec.belt)?{n:8,amp:.028,seed:spec.seed+1,lean:.15,dark:.22,
@@ -75928,24 +75995,41 @@ function npcBuildTorso(m,spec,d,detail){
     if(top.hemband)m.loft([[lenY+.07,hem[1]*.985+.002,hem[2]*.985+.002,hem[3]*.985+.002,0,0,hem[6],hem[7]],[lenY-.002,hem[1]+.003,hem[2]+.003,hem[3]+.003,0,0,hem[6],hem[7]]],hs,top.hemband,{sub:1,vRep:1,folds:hang});
   }
   // over the top: a vest, a cuirass, a tabard, an apron, a belt
-  if(spec.vest){ const v=npcGrow(R.slice(4,8),.012); v[0][0]-=.03; m.loft(v,seg,spec.vest,{sub});
-    for(let k=0;k<4;k++)m.loft([[R[5][0]+k*.06-.01,0,0,0,0,R[5][2]+.016],[R[5][0]+k*.06,.009,.009,.009,0,R[5][2]+.02],[R[5][0]+k*.06+.01,0,0,0,0,R[5][2]+.016]],4,npcPaint(0xb09060,0xb09060)); }
-  if(spec.cuirass){ const c=npcGrow(R.slice(4,9),.024); c[0][0]+=.03; c[c.length-1]=[c[c.length-1][0]-.02,c[c.length-1][1]*.62,c[c.length-1][2]*.9,c[c.length-1][3]*.9]; m.loft(c,seg,spec.cuirass,{sub}); }
+  // A vest goes over the shoulders and hangs open a hand's breadth in front,
+  // with an edge you can see. It stopped level across the chest, like a tube.
+  if(spec.vest){ const v=npcGrow(R.slice(4,10),.013); v[0][0]-=.035; v[5]=[v[5][0]+.004,v[5][1]*.92,v[5][2],v[5][3],0,v[5][5]];
+    // Far off the front stays shut: an open edge would not line up with the
+    // few corners of the body under it.
+    m.loft(v,seg,spec.vest,detail>.3?{sub,a0:Math.PI+.2,a1:Math.PI*3-.2,two:true}:{sub:1});
+    if(detail>.3)for(const s of[-1,1]){ const e=[]; for(let k=0;k<=5;k++)e.push(npcOnTorso(R,Math.PI+s*.2,waistY-.03+(R[9][0]-waistY+.03)*k/5,.016)); m.tube(e,e.map(()=>[.009,.005]),4,npcPaint(npcDarken(0x6a5038,.2),0x6a5038),{ref:[1,0,0]});
+      if(s>0)for(let k=0;k<4;k++){ const p=npcOnTorso(R,Math.PI+.29,R[5][0]-.02+k*.05,.017); m.loft([[p[1]-.009,0,0,0,p[0],p[2]],[p[1],.009,.009,.009,p[0],p[2]],[p[1]+.009,0,0,0,p[0],p[2]]],5,npcPaint(0xb09060,0xb09060),{sub:1}); } } }
+  // A breastplate up to the neck, with a rim at the throat, a rim and two lames
+  // at the waist, and a ridge down the front. It was a ribbed tube that ended
+  // flat under the arms.
+  if(spec.cuirass){ const c=npcGrow(R.slice(4,10),.02), rim=spec.cuirassRim; c[0][0]+=.012; c[1][2]+=.008; c[2][2]+=.016; c[3][2]+=.012; c[5]=[c[5][0]+.006,c[5][1]*.86,c[5][2]*.96,c[5][3]*.96,0,c[5][5]];
+    m.loft(c,seg,spec.cuirass,{sub,uRep:1,vRep:1});
+    const nk=c[5]; m.loft([[nk[0]-.012,nk[1]+.006,nk[2]+.006,nk[3]+.006,0,nk[5]],[nk[0]+.012,nk[1]*.93+.004,nk[2]*.93+.004,nk[3]*.93+.004,0,nk[5]]],seg,rim,{sub:1});
+    for(let k=0;k<2;k++){ const y=waistY-.004-k*.045, g=.03+k*.012; m.loft([[y-.042,hips[1]*(.93+.05*k)+g,R[4][2]+g+.004,R[4][3]+g+.004],[y+.012,R[4][1]+g*.9+.004+k*.012,R[4][2]+g*.8,R[4][3]+g*.8]],seg,k?spec.cuirass:rim,{sub:1,two:true,uRep:1,vRep:1}); }
+  }
   // (r170) Over a skirt (or a coat's skirts), an apron, a tabard or a cloak
   // is built over it: it used to take the hips' measure, and a skirt that
   // flared wider came through its lower edge, which read as torn. An apron
   // follows the skirt's folds; a tabard and a cloak stand clear of their ridges.
   const fm=hang?1+.85*hang.amp:1, over=(y,dr)=>{ const s=skirtAt(y); return [s[0]*fm+dr,s[1]*fm+dr,s[2]*fm+dr]; };
+  const plate=spec.cuirass?.03:0;                                                // a tabard goes over the plate, not through it
   if(spec.tabard){ for(const front of[true,false]){ const a0=front?Math.PI-.62:-.62, a1=front?Math.PI+.62:.62;
     const tl=d.hip-.22*d.L, ts=skirtAt?over(tl,.015):[0,0,0];
-    m.loft([[tl,Math.max(hips[1]+.05,ts[0]),Math.max(hips[2]+.05,ts[1]),Math.max(hips[3]+.05,ts[2])],[waistY,R[4][1]+.04,R[4][2]+.04,R[4][3]+.04],[R[6][0],R[6][1]+.036,R[6][2]+.036,R[6][3]+.036],[R[8][0]-.01,R[8][1]+.02,R[8][2]+.03,R[8][3]+.03]],seg,spec.tabard,{sub,a0,a1,two:true,uRep:1,vRep:1}); } }
+    m.loft([[tl,Math.max(hips[1]+.05,ts[0]),Math.max(hips[2]+.05,ts[1]),Math.max(hips[3]+.05,ts[2])],[waistY,R[4][1]+.04+plate*.6,R[4][2]+.04+plate*.5,R[4][3]+.04+plate*.4],[R[6][0],R[6][1]+.036,R[6][2]+.036+plate*.6,R[6][3]+.036],[R[8][0]-.01,R[8][1]+.026,R[8][2]+.036+plate*.4,R[8][3]+.032],[R[9][0]+.004,R[9][1]+.02,R[9][2]+.03,R[9][3]+.028]],seg,spec.tabard,{sub,a0,a1,two:true,uRep:1,vRep:1}); } }
   if(spec.apron){ const a=spec.apron, low=a.len==='knee'?d.hip-.4*d.L:d.hip-.24*d.L;
     // (r170) in a few soft folds below the waist tie
     const af=detail>.6?{n:13,amp:.045,seed:spec.seed+2,lean:.1,wy:y=>Math.max(0,Math.min(1,(waistY-y)/((waistY-low)||1)))}:null;
     if(skirtAt){ const on=y=>{ const s=skirtAt(y); return [y,s[0]+.02,s[1]+.028,s[2]]; }, mid=(low+d.hip)/2, h=on(d.hip);
       m.loft([on(low),on(mid),[d.hip,Math.max(hips[1]+.03,h[1]),Math.max(hips[2]+.04,h[2]),hips[3]],[waistY,R[4][1]+.02,R[4][2]+.022,R[4][3]]],hang?Math.max(seg,hang.n*4):seg,a.paint,{sub,a0:Math.PI-.95,a1:Math.PI+.95,two:true,folds:hang}); }
     else m.loft([[low,hips[1]*1.06+.03,hips[2]+.06,hips[3]],[d.hip,hips[1]+.03,hips[2]+.04,hips[3]],[waistY,R[4][1]+.02,R[4][2]+.022,R[4][3]]],af?Math.max(seg,24):seg,a.paint,{sub,a0:Math.PI-.95,a1:Math.PI+.95,two:true,folds:af});
-    if(a.bib)m.loft([[waistY,R[4][1]+.02,R[4][2]+.022,R[4][3]],[R[6][0],R[6][1]+.02,R[6][2]+.024,R[6][3]],[R[7][0]+.01,R[7][1]+.01,R[7][2]+.02,R[7][3]]],seg,a.paint,{sub,a0:Math.PI-.5,a1:Math.PI+.5,two:true}); }
+    // the bib lies on the chest, held by two straps over the shoulders
+    if(a.bib){ const by=R[7][0]-.012, vo=spec.vest?.012:0;
+      m.loft([[waistY,R[4][1]+.02,R[4][2]+.022,R[4][3]],[R[5][0],R[5][1]+.014+vo,R[5][2]+.014+vo,R[5][3]],[R[6][0],R[6][1]+.012+vo,R[6][2]+.013+vo,R[6][3]],[by,R[7][1]+.01+vo,R[7][2]+.012+vo,R[7][3]]],seg,a.paint,{sub,a0:Math.PI-.55,a1:Math.PI+.55,two:true});
+      if(detail>.3)for(const s of[-1,1]){ const e=[[.46,by-.02],[.56,R[8][0]-.012],[1.0,R[9][0]-.012],[1.75,R[9][0]+.002],[2.4,R[8][0]-.004],[2.75,R[7][0]-.02],[2.95,R[5][0]],[3.0,waistY]].map(([q,y])=>npcOnTorso(R,Math.PI+s*q,y,.013+vo)); m.tube(e,e.map(()=>[.017,.004]),4,a.paint,{ref:[s,0,0],transport:false}); } } }
   if(spec.belt){ const b=spec.belt, w=b.sash?.04:.024;
     m.loft([[waistY-w,R[4][1]+.012,R[4][2]+.014,R[4][3]+.014],[waistY+w,R[4][1]+.012,R[4][2]+.014,R[4][3]+.014]],seg,b.paint,{sub:1,vRep:1});
     const fz=R[4][2]+.03; if(b.buckle&&detail>.3) m.loft([[waistY-.026,0,0,0,0,fz],[waistY-.024,.024,.008,.008,0,fz],[waistY+.024,.024,.008,.008,0,fz],[waistY+.026,0,0,0,0,fz]],4,npcPaint(b.buckle,b.buckle,NPC_TILE.metal,.1),{sub:1});
@@ -75961,7 +76045,14 @@ function npcBuildTorso(m,spec,d,detail){
     m.tube([[.03,y-.01,.07],[.05,y-.12,.1],[.055,y-.25,.1]],[[.04,.01],[.038,.01],[.034,.008]],4,sc,{ref:[0,0,1]}); }
   if(spec.satchel){ const s=spec.satchel, y=d.hip+.02, x=.19*d.W;
     m.loft([[y-.09,.0,0,0,x,.02],[y-.085,.07,.05,.04,x,.02],[y+.06,.075,.05,.04,x,.02],[y+.08,0,0,0,x,.02]],6,s,{sub:1});
-    m.tube([[x,y+.07,.03],[.0,R[6][0],R[6][2]+.02],[-.15*d.W,R[8][0]-.01,.0]],[[.03,.006],[.03,.006],[.03,.006]],4,s,{ref:[0,0,1]}); }
+    // its strap goes round the body, over the far shoulder: a straight band
+    // from hip to shoulder sank into the chest and showed only at its ends
+    const so=.012+(spec.cloak?.004:0)+(spec.vest?.014:0), e=[];
+    for(const [q,f] of[[.5,.06],[.66,.17],[.84,.27],[1.02,.36],[1.17,.445],[1.3,.505],[1.5,.522],[1.68,.49],[1.86,.4],[2.04,.29],[2.24,.17],[2.5,.06]]){ const p=npcOnTorso(R,Math.PI*q,d.hip+f*d.T,so); e.push(p); }
+    if(spec.cloak)e.length=6; else e.push([x,y+.06,-.02]);                        // under the cloak behind
+    e.unshift([x,y+.06,.05]);
+    for(let i=0;i<e.length-1;i++){ const a=e[i], b=e[i+1]; const n=[(a[0]+b[0])/2,0,(a[2]+b[2])/2], l=Math.hypot(n[0],n[2])||1; m.tube([a,b],[[.004,.017],[.004,.017]],4,s,{ref:[n[0]/l,i>4&&i<8?1.2:0,n[2]/l]}); }
+    m.loft([[y+.02,.079,.054,.044,x,.02],[y+.082,.079,.054,.044,x,.02]],6,npcPaint(npcDarken(0x4a2e1a,.2),0x4a2e1a,NPC_TILE.leather,.2),{sub:1}); }
   if(spec.wings)npcBuildWings(m,spec,d,detail);
 }
 function npcBuildWings(m,spec,d,detail){
@@ -75988,7 +76079,7 @@ function npcBuildWings(m,spec,d,detail){
 function npcSleeveRings(s,W){
   // (r174) Slimmer and harder-tapering: the old sleeve was a near-uniform
   // tube, most of the toy read. PS2-era arms narrow hard past the elbow.
-  return [[0,.064*W,.067*W,.067*W,0,0],[-.07,.064*W,.067*W,.069*W,s*.008,-.004],[-.15,.054*W,.056*W,.058*W,s*.016,-.01],[-.26,.043*W,.045*W,.05*W,s*.026,-.012],
+  return [[0,.058*W,.063*W,.063*W,0,0],[-.07,.06*W,.064*W,.066*W,s*.007,-.004],[-.15,.054*W,.056*W,.058*W,s*.016,-.01],[-.26,.043*W,.045*W,.05*W,s*.026,-.012],
     [-.3,.045*W,.048*W,.05*W,s*.029,-.002],[-.4,.041*W,.044*W,.043*W,s*.034,.026],[-.48,.029*W,.027*W,.027*W,s*.037,.05]];
 }
 function npcBuildArm(m,spec,d,s,detail){
@@ -76007,26 +76098,46 @@ function npcBuildArm(m,spec,d,s,detail){
   }
   else if(sl==='rolled'){ m.loft(A.slice(0,4),seg,top.paint,{sub}); m.loft([sc(A[3],1.32,.015),sc(A[4],1.35,-.012)],seg,top.paint,{sub:1}); m.loft(A.slice(3),seg,skin,{sub}); }
   else if(sl==='short'){ m.loft(A.slice(0,3),seg,top.paint,{sub}); m.loft([sc(A[2],1.15,.01),sc(A[2],1.12,-.015)],seg,cuff,{sub:1}); m.loft(A.slice(2),seg,skin,{sub}); }
-  else if(sl==='none'){ m.loft(A,seg,skin,{sub}); m.loft([sc(A[0],1.1,.02),sc(A[1],1.05)],seg,cuff,{sub:1}); }
+  // sleeveless: the shirt's shoulder ends in a short hemmed cap over the bare
+  // arm. The band stood round the arm by itself, with skin above it.
+  else if(sl==='none'){ m.loft(A,seg,skin,{sub}); m.loft([[-.004,A[0][1]*1.05,A[0][2]*1.04,A[0][3]*1.04,0,0],[-.045,A[1][1]*1.12,A[1][2]*1.1,A[1][3]*1.1,s*.005,-.003]],seg,top.paint,{sub:1,two:true}); m.loft([[-.04,A[1][1]*1.15,A[1][2]*1.13,A[1][3]*1.13,s*.005,-.003],[-.056,A[1][1]*1.14,A[1][2]*1.12,A[1][3]*1.12,s*.006,-.003]],seg,cuff,{sub:1,two:true}); }
   else if(sl==='bell'){ m.loft(A.slice(0,4),seg,top.paint,{sub}); m.loft(A.slice(3),seg,skin,{sub});
     // (r170) the bell falling open in folds toward its mouth
     const bf=detail>.6?{n:8,amp:.08,seed:spec.seed+6+s,wy:y=>Math.max(0,Math.min(1,(-.3-y)/.2))}:null;
     m.loft([A[3],[-.32,.07,.075,.075,s*.014,.0],[-.42,.1,.1,.1,s*.016,.01],[-.5,.125,.12,.12,s*.018,.015]],bf?Math.max(seg,28):seg,top.paint,{sub,two:true,folds:bf}); }
   // (r163) the shoulder: a rounded cap over the top of the sleeve, so the arm
   // grows out of the shoulder instead of hanging from it as a separate tube
-  const c0=A[0], capPaint=sl==='none'?skin:top.paint;
+  const cw=sl==='none'?1.05:1, c0=A[0].map((v,i)=>i&&i<4?v*cw:v), capPaint=top.paint;
   // (r165) lower, and leaning out with the slope of the shoulder: higher, it
   // stood above the shoulder line like a pad. Its pattern is laid on from
   // above: wrapped round, a check or a stripe gathered to a bullseye at the
   // top of the shoulder. (r166) None over a puffed sleeve, which is its own
   // round shoulder; a cap on it made a second ball.
-  if(sl!=='puff')m.loft([[-.004,c0[1],c0[2],c0[3],0,0],[.016,c0[1]*.9,c0[2]*.92,c0[3]*.92,s*.006,0],[.03,c0[1]*.56,c0[2]*.6,c0[3]*.6,s*.013,-.002],[.036,0,0,0,s*.018,-.004]],seg,capPaint,{sub,uv:(t,s2,q)=>[q[0]/capPaint.s,q[2]/capPaint.s]});
+  // It leans in toward the neck as it rises, on the line the torso's shoulder
+  // falls along, so the two make one slope.
+  if(sl!=='puff')m.loft([[-.004,c0[1],c0[2],c0[3],0,0],[.014,c0[1]*.93,c0[2]*.95,c0[3]*.95,-s*.007,0],[.03,c0[1]*.72,c0[2]*.8,c0[3]*.8,-s*.023,-.001],[.042,c0[1]*.4,c0[2]*.5,c0[3]*.5,-s*.042,-.002],[.047,0,0,0,-s*.055,-.003]],seg,capPaint,{sub,uv:(t,s2,q)=>[q[0]/capPaint.s,q[2]/capPaint.s]});
+  // a pauldron and two lames over an armoured shoulder
+  if(spec.cuirass){ const W=d.W, seg2=npcSeg(detail,12,6);
+    m.loft([[-.085,.078*W,.083*W,.083*W,s*.014,-.002],[-.03,.081*W,.086*W,.086*W,s*.006,0],[.018,.07*W,.077*W,.077*W,-s*.008,0],[.046,.04*W,.05*W,.05*W,-s*.03,0],[.056,0,0,0,-s*.044,0]],seg2,spec.cuirass,{sub,uRep:1,vRep:1});
+    for(const [y,k] of[[-.1,1],[-.135,.94]])m.loft([[y-.028,.082*W*k,.087*W*k,.087*W*k,s*.018,-.004],[y+.014,.079*W*k,.084*W*k,.084*W*k,s*.014,-.003]],seg2,spec.cuirassRim,{sub:1,two:true}); }
   // the hand: a mitten and a thumb, palm toward the thigh, held a little
   // forward with the forearm. (r174) Slimmer: the old mitten was a blob,
   // the single most Roblox thing left on the figure.
   const hp=spec.gloves||skin, x=s*.037, hz=.024;
-  m.tube([[x,-.475,.026+hz],[x,-.522,.032+hz],[x*.92,-.57,.035+hz],[x*.85,-.612,.033+hz],[x*.8,-.648,.03+hz]],[[.029,.019],[.041,.023],[.042,.023],[.035,.02],[0,0]],npcSeg(detail,8,5),hp,{ref:[1,0,0],cap:'round'});
-  if(detail>.3)m.tube([[x-s*.006,-.498,.05+hz],[x-s*.012,-.528,.066+hz],[x-s*.012,-.552,.07+hz],[x-s*.011,-.57,.069+hz]],[.013,.011,.01,0],npcSeg(detail,6,4),hp,{cap:'round'});
+  if(detail<=.3)m.tube([[x,-.475,.026+hz],[x,-.522,.032+hz],[x*.92,-.57,.035+hz],[x*.85,-.612,.033+hz],[x*.8,-.648,.03+hz]],[[.029,.019],[.041,.023],[.042,.023],[.035,.02],[0,0]],npcSeg(detail,8,5),hp,{ref:[1,0,0],cap:'round'});
+  else{
+    // A hand: the wrist, a palm that widens to the knuckles, four fingers bent
+    // a little toward it, each its own length, and a thumb lying forward and
+    // across. It was a mitten with a peg.
+    const z0=.026+hz;
+    m.tube([[x,-.452,z0-.004],[x,-.482,z0],[x,-.515,z0+.005],[x*.98,-.55,z0+.007],[x*.95,-.578,z0+.007],[x*.92,-.59,z0+.007]],[[.024,.022],[.027,.0185],[.037,.0185],[.0415,.0175],[.039,.015],[0,0]],8,hp,{ref:[1,0,0]});
+    for(let f=0;f<4;f++){ const fz=z0+.007+(1.5-f)*.0198, len=[.062,.07,.066,.052][f], r=[.0102,.0106,.0102,.009][f], y=-.572+(f===3?.006:0), c=.55+f*.1;
+      m.tube([[x*.95,y,fz],[x*.95-s*len*.1,y-len*.42,fz],[x*.95-s*len*.34*c,y-len*.78,fz],[x*.95-s*len*.62*c,y-len*1.0,fz]],[r,r*1.04,r*.92,0],5,hp,{ref:[0,0,1],cap:'round'}); }
+    m.tube([[x-s*.002,-.503,z0+.026],[x-s*.01,-.53,z0+.043],[x-s*.018,-.556,z0+.047],[x-s*.024,-.58,z0+.042]],[.0125,.0125,.0105,0],6,hp,{cap:'round'});
+    // a glove's cuff over the sleeve
+    if(spec.gloves){ const g=Math.max(.043,(sl==='long'||sl==='puff'?A[6][1]*1.2+.005:0));
+      m.loft([[-.496,.034,.034,.034,x,z0-.002],[-.478,g*.95,g*.98,g*.98,x*.99,z0-.003],[-.434,g,g*1.04,g*1.04,x*.98,z0-.007],[-.425,g*1.04,g*1.08,g*1.08,x*.97,z0-.01]],8,hp,{sub:1,two:true}); }
+  }
   return [x,-.56,.045+hz];
 }
 // A thigh's rings from the hip pivot down, and a shin's from the knee: [y, rx,
@@ -76108,7 +76219,10 @@ function npcBuildShin(m,spec,d,s,detail){
   const low=-h+.01, rings=[ring(topY,.015),ring(topY-.03,.012)];
   for(const f of[.4,.75]){ const y=topY-.03+(low-topY+.03)*f; if(y>low+.02)rings.push(ring(y,.012)); }
   const ank=ring(low,.012); rings.push([low,Math.max(ank[1],.054*W),Math.max(ank[2],.054*W),Math.max(ank[3],.058*W)],[-h-.02,Math.max(ank[1],.058*W),Math.max(ank[2],.06*W),Math.max(ank[3],.066*W)]);
-  if(b.kind==='boot')rings.unshift(ring(topY+.035,.026));
+  // a turned-down cuff, closed in at the top; a flared single ring stood up
+  // round the leg in points
+  if(b.kind==='boot')rings.unshift(ring(topY+.026,.006),ring(topY+.03,.018),ring(topY+.012,.026),ring(topY-.022,.024));
+  else rings.unshift(ring(topY+.004,.004));
   m.loft(rings,seg,bp,{sub:1});
   const y=-h-.035*L/1, fw=.056*W;
   m.tube([[0,y+.002,-.072],[0,y,-.055],[0,y-.004,0],[0,y-.008,.06*L],[0,y-.012,.115*L],[0,y-.016,.15*L]],[[0,0],[fw*.86,.042],[fw,.044],[fw*.98,.04],[fw*.84,.032],[0,0]],npcSeg(detail,8,5),bp,{ref:[0,1,0],cap:'round'});
@@ -76309,7 +76423,8 @@ function npcKitLook(name,o){
   const ap=L.apron!==undefined?L.apron:extras.apron;
   spec.apron=ap&&{len:ap.len,bib:ap.bib!==false&&ap.bib!==undefined?!!ap.bib:false,paint:npcPaint(ap.c,npcDarken(ap.c,.25),ap.c===0xe0dccc||ap.c===0xc8bca0?NPC_TILE.linen:NPC_TILE.leather,.3)};
   const ve=L.vest||extras.vest; spec.vest=ve&&pat(ve.pattern||'linen',ve.c,npcDarken(ve.c,.3));
-  spec.cuirass=extras.cuirass?npcPaint(pick(NPC_KIT_PAL.metal),0xffffff,NPC_TILE.metal,.3):null;
+  { const mt=extras.cuirass?pick(NPC_KIT_PAL.metal):0; spec.cuirass=extras.cuirass?npcPaint(mt,0xffffff,NPC_TILE.metal,.6):null;
+    spec.cuirassRim=extras.cuirass?npcPaint(npcDarken(mt,.3),npcDarken(mt,.1),NPC_TILE.solid):null; }
   spec.tabard=extras.tabard?npcPaint(robe,0xd8c890,NPC_TILE.emblem,.6):null;
   const cl=L.cloak||extras.cloak; spec.cloak=cl&&{paint:pat(chance(.5)?'linen':'fleece',cl.c,cl.c2||npcDarken(cl.c,.3)),hood:!!cl.hood};
   spec.scarf=extras.scarf?npcPaint(second,npcLighten(second,.3),pick([NPC_TILE.knit,NPC_TILE.stripe,NPC_TILE.tartan]),.12):null;
@@ -76404,6 +76519,31 @@ function npcPropBasket(seed){
   m.loft([[.075,.152,.1,.1],[.095,.156,.104,.104],[.1,.146,.094,.094]],10,npcWood(0x7a5a34),{sub:1,vRep:1});
   const h=[]; for(let i=0;i<=8;i++){ const a=Math.PI*i/8; h.push([-Math.cos(a)*.14,.09+Math.sin(a)*.14,0]); }
   m.tube(h,h.map(()=>.012),5,npcWood(0x7a5a34),{ref:[0,0,1]});
+  return npcPropMesh(m);
+}
+// A lantern to carry: a ring to hold it by, a peaked cap, four posts round the
+// glass and a foot. The glass is its own glowing mesh; the frame is the kit's.
+// Hangs from its ring at the origin. It was a bare glowing box.
+function npcPropLantern(){
+  const m=new NpcMesh(0,1), iron=npcPaint(0x33302c,0x5a544a,NPC_TILE.solid), r=.052;
+  const h=[]; for(let i=0;i<=8;i++){ const a=i/8*Math.PI*2; h.push([Math.sin(a)*.026,-.026+Math.cos(a)*.026,0]); } m.tube(h,h.map(()=>.0045),4,iron,{ref:[0,0,1]});
+  m.loft([[-.098,r*1.32,r*1.32,r*1.32],[-.085,r*1.25,r*1.25,r*1.25],[-.066,r*.55,r*.55,r*.55],[-.05,r*.34,r*.34,r*.34],[-.046,0,0,0]],6,iron,{sub:1});
+  m.loft([[-.236,0,0,0],[-.234,r*1.3,r*1.3,r*1.3],[-.216,r*1.3,r*1.3,r*1.3],[-.21,r*1.05,r*1.05,r*1.05]],6,iron,{sub:1});
+  for(let i=0;i<6;i+=1){ const a=i/6*Math.PI*2, x=Math.sin(a)*r*1.08, z=-Math.cos(a)*r*1.08; m.tube([[x,-.214,z],[x,-.095,z]],[.005,.005],4,iron); }
+  const g=new THREE.Group(), glass=new THREE.Mesh(new THREE.CylinderGeometry(r*.84,r*.92,.112,6),MATS.amber); glass.position.y=-.154;
+  g.add(npcPropMesh(m),glass); return g;
+}
+// A shut book: boards a little larger than the pages, a rounded spine with
+// raised bands, and a clasp. The spine is up, where the hand holds it.
+function npcPropBook(color){
+  const m=new NpcMesh(0,1), board=npcPaint(color,npcDarken(color,.3),NPC_TILE.leather,.2), page=npcPaint(0xd8cba4,0xb09a6a,NPC_TILE.stripeThin,.02), w=.024, hw=.115, hh=.082;
+  const slab=(x0,x1,y0,y1,z0,z1,p)=>{ const c=[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2], q=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
+    for(let i=0;i<4;i++){ const a=q[i], b=q[(i+1)%4]; m.surf(1,1,false,(t,s)=>[a[0]+(b[0]-a[0])*t,y0+(y1-y0)*s,a[1]+(b[1]-a[1])*t],p,{flip:true}); }
+    m.surf(1,1,false,(t,s)=>[x0+(x1-x0)*t,y1,z0+(z1-z0)*s],p,{flip:true}); m.surf(1,1,false,(t,s)=>[x0+(x1-x0)*t,y0,z0+(z1-z0)*s],p); };
+  slab(-w,-w+.006,-hh*2,0,-hw,hw,board); slab(w-.006,w,-hh*2,0,-hw,hw,board); slab(-w+.006,w-.006,-hh*2+.008,-.004,-hw+.009,hw-.009,page);
+  m.tube([[0,-.004,-hw],[0,-.004,hw]],[[w,.014],[w,.014]],8,board,{ref:[0,1,0]});
+  for(const z of[-.07,0,.07])m.tube([[0,-.004,z-.006],[0,-.004,z+.006]],[[w*1.06,.0175],[w*1.06,.0175]],8,npcPaint(npcDarken(color,.35),npcDarken(color,.35)),{ref:[0,1,0]});
+  slab(-w-.003,w+.003,-hh*2-.004,-hh*2+.03,-.012,.012,npcPaint(0xa08850,0xa08850));
   return npcPropMesh(m);
 }
 // A smith's hammer: a hickory shaft and a forged head with a rounded face.
@@ -76751,13 +76891,14 @@ function villager(name,x,z,robe,line,route=[],districtOverride,look=null){
     // A shield on the forearm with a boss, and a spear in the other hand.
     // (r163) the kit's shield, painted in the resident's colour, boss and rim in iron
     const shield=new THREE.Group(),shieldFace=npcPropShield(npcDarken(robe,.15),signature);
-    shieldFace.position.set(-.1,.2,.06);shieldFace.rotation.set(0,.12,Math.PI/2);shield.add(shieldFace);offhand=shield;offhandArm=leftArm;
+    shieldFace.position.set(-.062,.17,.0);shieldFace.rotation.set(0,.06,Math.PI/2);shield.add(shieldFace);offhand=shield;offhandArm=leftArm;
     prop=npcPropSpear(1.62,signature);prop.position.set(.06,.06,.06);prop.rotation.z=-.08;propArm=rightArm;
   }else if(variant===3){
     // (r174) Head-down below the fist: head-up put the mallet's head through the forearm.
-    prop=npcPropMallet(signature);prop.position.set(.01,-.30,.01);prop.rotation.z=-.14;propArm=rightArm;
+    // The handle is in the fist now and the head hangs below it.
+    prop=npcPropMallet(signature);prop.position.set(-.008,-.13,.004);prop.rotation.set(.1,0,Math.PI-.06);propArm=rightArm;
   }else if(variant===4){
-    offhand=new THREE.Mesh(new THREE.BoxGeometry(.18,.24,.18),MATS.amber);offhand.position.set(0,-.18,.02);offhandArm=rightArm;
+    offhand=npcPropLantern();offhand.position.set(-.004,-.035,.0);offhandArm=rightArm;
     prop=npcPropStaff(1.45,.042,.032,signature);prop.position.set(0,.06,.01);prop.rotation.z=.14;propArm=leftArm;
   }else if(variant===5){
     prop=npcPropBasket(signature);prop.position.set(0,-.22,.03);prop.rotation.z=-.10;propArm=rightArm;   // (r163) held by its handle
@@ -76766,9 +76907,9 @@ function villager(name,x,z,robe,line,route=[],districtOverride,look=null){
     // (r174) Choked up: the long hang put the hammer's head through the boot.
     hammerShaft.position.y=-.13;hammerHead.position.y=-.52;prop.add(hammerShaft,hammerHead);prop.position.set(.012,-.06,.028);prop.rotation.z=-.24;propArm=rightArm;
   }else if(variant===7){
-    prop=new THREE.Group();const bookLeather=npcMaterial(0x80553a),bookPage=npcMaterial(0xd4c18c),bookLeft=new THREE.Mesh(new THREE.BoxGeometry(.115,.245,.035),bookLeather),bookRight=bookLeft.clone(),pageLeft=new THREE.Mesh(new THREE.BoxGeometry(.087,.205,.012),bookPage),pageRight=pageLeft.clone();
-    bookLeft.position.x=-.065;bookRight.position.x=.065;bookLeft.rotation.y=-.24;bookRight.rotation.y=.24;pageLeft.position.set(-.065,0,.025);pageRight.position.set(.065,0,.025);pageLeft.rotation.y=-.24;pageRight.rotation.y=.24;
-    prop.add(bookLeft,bookRight,pageLeft,pageRight);prop.position.set(-.06,.1,.1);prop.rotation.x=-.08;prop.rotation.z=.14;propArm=leftArm;
+    // a shut book, carried by its spine; it was an open one floating beside
+    // the wrist
+    prop=npcPropBook([0x6a3a28,0x2e3a5a,0x3a4a2e,0x5a2a3a][(signature>>>4)%4]);prop.position.set(.012,-.05,-.004);prop.rotation.set(-.12,0,.04);propArm=leftArm;
   }
   }
   if(smokes){
