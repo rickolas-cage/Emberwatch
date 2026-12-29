@@ -5060,7 +5060,7 @@ for(const [key,base] of[['linen',0x8f8570],['sacking',0x5f5238],['straw',0x84692
   if(key==='straw')for(let i=0;i<420;i++){ const a=rnd()*S|0,b=rnd()*S|0,l=6+rnd()*14|0,d=rnd()*52-26,k=(rnd()*3|0)-1; x.fillStyle=shade(base,d); for(let j=0;j<l;j++)x.fillRect((a+j)%S,(b+(k*j>>2)+S)%S,1,1); }
   const t=new THREE.CanvasTexture(cvs); t.colorSpace=THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.NearestFilter; t.minFilter=THREE.LinearMipmapLinearFilter; TX[key]=t; }
 const MATS={ wall:sm(TX.wall), wall2:sm(TX.wall2), brick:sm(TX.brick), roof:sm(TX.roof), slate:sm(TX.slate), stone:sm(TX.stone),
-  cobble:sm(TX.cobble), city:sm(TX.city), dirt:sm(TX.dirt), wood:sm(TX.wood), cloth:sm(TX.cloth), dark:sm(TX.dark), linen:sm(TX.linen), sacking:sm(TX.sacking), straw:sm(TX.straw), foliage:new THREE.MeshStandardMaterial({color:0x3f7140,roughness:1,flatShading:true}), window:em(0xffcf8a,0.95), arcane:em(0x9d7bff,1.1), amber:em(0xffa64d,1.0) };
+  cobble:sm(TX.cobble), city:sm(TX.city), dirt:sm(TX.dirt), wood:sm(TX.wood), cloth:sm(TX.cloth), dark:sm(TX.dark), linen:sm(TX.linen), sacking:sm(TX.sacking), straw:sm(TX.straw), rock:sm(TX.rock), foliage:new THREE.MeshStandardMaterial({color:0x3f7140,roughness:1,flatShading:true}), window:em(0xffcf8a,0.95), arcane:em(0x9d7bff,1.1), amber:em(0xffa64d,1.0) };
 MATS.foliage.color.setHex(0x2d8c48);MATS.foliage.emissive.setHex(0x0b2d1a);MATS.foliage.emissiveIntensity=.46;
 // Lit windows are leaded (r146). The window material was one flat emissive
 // colour, so every lit window in the city was a bright square with nothing in
@@ -5417,7 +5417,7 @@ function aCyl(rt,rb,h,s,x,y,z,k,ry=0){ const g=new THREE.CylinderGeometry(rt,rb,
 // square off. A piece lands in the same material batches as everything else,
 // so it costs triangles and no draw calls. Nothing here draws on the world's
 // seeded stream; what varies is hashed from the place.
-const KIT_TILE={wood:1.6,stone:5,brick:5,cloth:1.5,dark:2,roof:5,slate:5,wall:5,wall2:5,linen:.9,sacking:.8,straw:.7};
+const KIT_TILE={wood:1.6,rock:3,stone:5,brick:5,cloth:1.5,dark:2,roof:5,slate:5,wall:5,wall2:5,linen:.9,sacking:.8,straw:.7};
 const kitHash=(a,b)=>{ const s=Math.sin(a*127.1+b*311.7)*43758.5453; return s-Math.floor(s); };
 // Fire and lamplight, painted once: on the left a flame from its root to its
 // tip, on the right a lantern's pane with the flame behind it. Flat amber
@@ -6417,7 +6417,9 @@ function pond(cx,cz){
   const water=new THREE.Mesh(new THREE.CircleGeometry(POND.r-2.5,48).rotateX(-Math.PI/2),waterMaterial(0));
   water.position.set(cx,POND.level,cz); water.renderOrder=2; scene.add(water);
   for(let i=0;i<24;i++){ const a=rand(0,6.28),r=rand(13,15),x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,tall=rand(1,2);
-    aCyl(0.05,0.08,tall,4,x,terrainAt(x,z)+tall*.5-.15,z,'wood'); }
+    // (r196) a clump of blades bending off a stem, some with a brown head on it
+    const b=kitAt(x,terrainAt(x,z)-.15,z,i), s=kitHash(i,tall); for(let k=0;k<5;k++){ const t=k*1.26+s, l=tall*(.6+.4*kitHash(k,i)), o=.1+.32*kitHash(i,k); b.turned('foliage',[[.022,0],[.034,l*.35,Math.sin(t)*o*.25,Math.cos(t)*o*.25],[.024,l*.72,Math.sin(t)*o*.7,Math.cos(t)*o*.7],[0,l*.92,Math.sin(t)*o*1.35,Math.cos(t)*o*1.35]],3,Math.sin(t)*.05,0,Math.cos(t)*.05,{facet:true}); }
+    b.turned('foliage',[[.02,0],[.014,tall]],4,0,0,0); if(s<.6)b.turned('wood',[[.018,tall*.8],[.045,tall*.82],[.045,tall*.98],[.012,tall],[0,tall*1.1]],6,0,0,0); b.done(); }
   // Lily pads, well out from the bank — one mesh, not fourteen draw calls.
   const pads=[];
   for(let i=0;i<14;i++){ const a=rand(0,6.28),r=rand(3,10),x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,s=rand(.35,.7);
@@ -6430,8 +6432,11 @@ function stones(cx,cz){
   for(let i=0;i<10;i++){ const a=i/10*6.28,x=cx+Math.cos(a)*7,z=cz+Math.sin(a)*7,h=rand(3,4.5);
     // Every stone used to be centred at y=2 whatever its height, so a three
     // metre stone stood half a metre clear of the ground. Seated now.
-    aBox(1,h,0.8,x,h/2-.3,z,'stone',a); addCollider(x,z,0.7); ring.stones.push({x,z,a,h,color:null}); }
-  aBox(2.4,0.8,2.4,cx,0.4,cz,'stone'); shrineCrystal(cx,cz);
+    // (r196) A menhir, not a crate on end: rough, narrowing, with a broken top.
+    { const b=kitAt(x,-.3,z,a), q=kitHash(i,h), lump=(t,v)=>.9+.07*Math.sin(t*2+i*2+v*.9)+.06*Math.sin(t*3-v*2.6+i), s=q<.5?-1:1, lean=.1*(q-.5);
+      b.turned('rock',[[.6,0],[.55,h*.1],[.52,h*.34,lean*.3],[.5,h*.6,lean*.6],[.43,h*.8,lean+s*.05],[.27,h*.93,lean+s*.16,.04],[.1,h*.99,lean+s*.27,.06],[0,h,lean+s*.29,.06]],8,0,0,0,{sq:[1,.78],box:3,lump,facet:true,phase:.3+q});
+      for(let k=0;k<3;k++){ const t=kitHash(k,i)*6.28, s=.16+.14*kitHash(i,k+9); b.turned('rock',[[s,0],[s*.9,s*.5],[0,s*.8]],6,Math.sin(t)*.72,.22,Math.cos(t)*.62,{facet:true,lump:v=>1+.2*Math.sin(v*2+k)}); } b.done(); } addCollider(x,z,0.7); ring.stones.push({x,z,a,h,color:null}); }
+  { const b=kitAt(cx,0,cz,.2); b.turned('stone',[[1.62,0],[1.55,.22],[0,.22]],9,0,0,0,{facet:true}).turned('rock',[[1.12,.2],[1.0,.45],[1.06,.62]],8,0,0,0,{box:4,facet:true}).turned('stone',[[0,.6],[1.2,.6],[1.24,.68],[1.18,.8],[0,.8]],8,0,0,0,{box:4,facet:true}); b.done(); } shrineCrystal(cx,cz);
   ring.crystal=crystals[crystals.length-1];
   // A band worn round each stone, dark until a spell strikes it. One instanced
   // mesh for all ten, sized just proud of the stone and turned with it.
@@ -6466,8 +6471,20 @@ function coneAt(radius,height,x,z){
     const scale=1+(r.k-1)*(1-t)+r.bend*Math.sin(t*Math.PI);
     pos.setXYZ(i, vx*scale+leanX*t*t, vy, vz*scale+leanZ*t*t);
   }
-  pos.needsUpdate=true; g.computeVertexNormals();
-  g.rotateY(rand(0,6.28)); g.translate(x,height/2-6,z); return g;
+  // (r196) Eighteen flat faces still made a pyramid. The same six ridges now
+  // carry a finer skin: spurs that branch toward the foot, a hollowed flank, a
+  // broken crest, and snow lying where it is high and not too steep.
+  const spin=rand(0,6.28), keys=[...ridge.keys()], six=keys.map(k=>ridge.get(k)); g.dispose();
+  const SEG=36, UP=11, P=[], uv=[], col=[], idx=[], n1=(a,b)=>kitHash(Math.round(a*7),Math.round(b*7)+x), cs=Math.cos(spin), sn=Math.sin(spin), grid=[];
+  for(let j=0;j<=UP;j++){ const t=j/UP, row=[]; for(let i=0;i<=SEG;i++){ const q=(i%SEG)/SEG, a=q*Math.PI*2, f=q*six.length, k=Math.floor(f), e=f-k, A=six[k%six.length], B=six[(k+1)%six.length], k0=A.k+(B.k-A.k)*e, bend=A.bend+(B.bend-A.bend)*e;
+      const spur=Math.pow(Math.abs(Math.cos(f*Math.PI)),.7)-.45, fine=Math.pow(Math.abs(Math.cos(f*Math.PI*2+x)),.8)-.5;
+      let r=radius*Math.pow(1-t,1.18)*(1+(k0-1)*(1-t)+bend*Math.sin(t*Math.PI)+(spur*.3+fine*.13*(1-t))*Math.sin(Math.PI*Math.min(1,t*.8+.25))); if(j&&j<UP)r*=.9+.2*n1(i%SEG,j*3.1);
+      let y=t*height+(j&&j<UP?(n1(j,(i%SEG)*1.7)-.5)*height*.045:0); const lx=Math.cos(a)*r+leanX*t*t, lz=Math.sin(a)*r+leanZ*t*t; row.push([lx*cs+lz*sn+x,y-6,-lx*sn+lz*cs+z,q,t]); } grid.push(row); }
+  const face=(a,b,c)=>{ const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]], ny=u[2]*v[0]-u[0]*v[2], nl=Math.hypot(u[1]*v[2]-u[2]*v[1],ny,u[0]*v[1]-u[1]*v[0])||1, flat=Math.abs(ny)/nl, high=(a[1]+b[1]+c[1])/3;
+    const snow=high>30&&flat>.34+Math.max(0,46-high)*.02, d=.8+.4*n1(a[3]*50,a[4]*40), C=snow?[.62*d,.68*d,.86*d]:[.21*d,.19*d,.27*d];
+    for(const p of[a,b,c]){ idx.push(P.length/3); P.push(p[0],p[1],p[2]); uv.push(p[3]*6,p[1]/14); col.push(...C); } };
+  for(let j=0;j<UP;j++)for(let i=0;i<SEG;i++){ const a=grid[j][i],b=grid[j][i+1],c=grid[j+1][i+1],d=grid[j+1][i]; face(a,c,b); if(j<UP-1)face(a,d,c); }
+  const m=new THREE.BufferGeometry(); m.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); m.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); m.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); m.setIndex(idx); m.computeVertexNormals(); return m;
 }
 function mountains(){ for(let i=0;i<14;i++){ let a=i/14*6.28+0.3; const r=M*0.45; let x=Math.cos(a)*r,z=Math.sin(a)*r; const h=rand(40,78),mr=rand(30,50);
   // The gate tracks now run out through this ring to the wilderness landmarks,
@@ -6493,7 +6510,7 @@ function mountains(){ for(let i=0;i<14;i++){ let a=i/14*6.28+0.3; const r=M*0.45
   addCollider(x,z,mr*0.82); }
   const merged=THREE.BufferGeometryUtils.mergeGeometries(MTN_PARTS,false);
   MTN_PARTS.length=0;
-  scene.add(new THREE.Mesh(merged,new THREE.MeshStandardMaterial({color:0x0e0b18,flatShading:true,fog:true})));
+  scene.add(new THREE.Mesh(merged,new THREE.MeshStandardMaterial({color:0x8d89a6,map:TX.rock,vertexColors:true,roughness:1,flatShading:true,fog:true})));
 }
 
 // ============================================================
@@ -7150,7 +7167,9 @@ function cityHouse(x,z,w,d,stories,key='wall',ry=0,accent='amber'){
   const gabled=(w+z)%2<1;
   aBox(w,h,d,x,h/2,z,key,ry); aRoof(w,d,2.5,x,h,z,'roof',ry,gabled,.55); roofDormers(x,z,w,d,h,2.5,ry,.55,gabled,key);
   { const seed=Math.abs(Math.round(x*7.3+z*3.1))%100; if(seed%5<3)houseChimney(x,z,w,d,h,ry,seed,2.5,.55,gabled); }
-  facadeWindows(x,z,w,d,h,ry); aBox(1.15,2.05,.16,frontX,1.02,frontZ,'wood',ry); aBox(1.9,.18,.7,frontX,2.27,frontZ,accent,ry); aBox(1.6,.14,.72,frontX,2.45,frontZ,'dark',ry);
+  facadeWindows(x,z,w,d,h,ry); aBox(1.15,2.05,.16,frontX,1.02,frontZ,'wood',ry); { // (r196) a boarded hood on two brackets with a lantern hung beside the door; it was one glowing slab
+    const b=kitAt(frontX,0,frontZ,ry); b.box('wood',1.5,.14,.12,0,2.12,.05); for(const s of[-1,1])b.box('wood',.12,2.08,.13,s*.65,1.04,.05).box('wood',.07,.07,.5,s*.62,2.2,.24,{r:[-.72,0,0]}); b.box('roof',1.75,.07,.72,0,2.46,.32,{r:[.42,0,0]}).box('wood',1.62,.06,.05,0,2.3,.6);
+    b.box('dark',.04,.04,.34,.98,2.2,.16).lantern(.98,1.83,.3,.19,accent); b.done(); }
   if(stories>1){ const bx=frontX-si*.42,bz=frontZ-co*.42; aBox(w*.46,.14,.68,bx,h*.57,bz,'wood',ry); aBox(.1,.75,.1,bx-si*w*.21,h*.57+.38,bz,'wood',ry); aBox(.1,.75,.1,bx+si*w*.21,h*.57+.38,bz,'wood',ry); }
   addBoxCollider(x,z,w,d,ry);
 }
@@ -8685,7 +8704,7 @@ function cinderMarket(){
   placeLandmark('market-lantern',FESTOON_LANTERN_GLB,lanterns,{tex:'none',name:'festoon-lantern',rough:.6,glow:0xffa050});
   // The hearth: a stone drum with an iron rim, the fire in it, two benches.
   { const {x,z}=MARKET_HEARTH;
-    aCyl(1,1.2,1.4,10,x,.7,z,'stone'); aCyl(1.08,1.08,.12,10,x,1.4,z,'dark'); aCyl(.86,.86,.06,10,x,1.43,z,'window');
+    aCyl(1,1.2,1.4,10,x,.7,z,'stone'); aCyl(1.08,1.08,.12,10,x,1.4,z,'dark'); aCyl(.86,.86,.06,10,x,1.43,z,'dark');
     addCollider(x,z,1.3);
     for(const side of[-1,1]){ const bz=z+side*3.6; aBox(2.2,.12,.46,x,.46,bz,'wood'); aBox(.12,.4,.4,x-.9,.2,bz,'wood'); aBox(.12,.4,.4,x+.9,.2,bz,'wood'); addBoxCollider(x,bz,2.2,.5,0); } }
   // The market well: the one the Cinder Market's "listen at the well" stands
@@ -8700,6 +8719,10 @@ function cinderMarket(){
 function marketDistrict(){
   fireLight=lampLight(0xff7a2d,2.8,16,30); fireLight.position.set(MARKET_HEARTH.x,1.4,MARKET_HEARTH.z); scene.add(fireLight); lights.push({light:fireLight,base:2.8,phase:0,fire:true});
   const fg=new THREE.BufferGeometry(),fp=new Float32Array(fpN*3); for(let i=0;i<fpN;i++){ fp[i*3]=MARKET_HEARTH.x+rand(-.3,.3); fp[i*3+1]=rand(1,3); fp[i*3+2]=MARKET_HEARTH.z+rand(-.3,.3); fpV.push(rand(.02,.05)); } fg.setAttribute('position',new THREE.BufferAttribute(fp,3)); fireParticles=new THREE.Points(fg,new THREE.PointsMaterial({color:0xff9a3d,size:.28,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending})); scene.add(fireParticles);
+  // (r196) The square's fire was those points alone, a column of white cards.
+  // They are its sparks now; the fire under them has logs and flames.
+  fireParticles.material.size=.075; fireParticles.material.color.setHex(0xff7a24);
+  { const b=kitAt(MARKET_HEARTH.x,1.4,MARKET_HEARTH.z,.4); b.fire(0,0,0,1.75); for(let i=0;i<5;i++)b.flame(Math.sin(i*1.3)*.24,.12,Math.cos(i*1.3)*.24,.15,.8+.28*(i%3),(kitHash(i,2)-.5)*.3,(kitHash(2,i)-.5)*.3); b.done(); }
   // The buildings on the square first, so the stalls are tested against them.
   interiorHouse('The Cinder and Keg',38,MARKET_Z+6,22,17,'tavern'); cityHouse(-39,MARKET_Z+4,15,11,2,'brick',0,'amber');
   cinderMarket();
@@ -9447,7 +9470,7 @@ function authoredLantern(id,x,z,lit=true){ const record=placeCityLantern(x,z,lit
 function marketCart(x,z,ry=0){ const spot=offRoad(x,z,1.75); if(!spot)return; x=spot[0]; z=spot[1];
   aBox(2.7,.44,1.45,x,.9,z,'wood',ry);aBox(3.05,.16,1.75,x,2.3,z,'cloth',ry);for(const side of[-1,1])aCyl(.33,.33,.15,8,x+Math.cos(ry)*side*1.05,.36,z-Math.sin(ry)*side*1.05,'stone',ry+Math.PI/2);aCyl(.08,.08,2.1,5,x-Math.sin(ry)*1.55,1.55,z-Math.cos(ry)*1.55,'wood',ry+Math.PI/2);addCollider(x,z,1.55);}
 function planter(x,z){ const spot=offRoad(x,z,.95); if(!spot)return; x=spot[0]; z=spot[1];
-  aBox(1.45,.42,1.45,x,.21,z,'stone');aCone(.8,1.5,5,x,1.08,z,'foliage');aCone(.54,1.15,5,x,1.78,z,'foliage');addCollider(x,z,.8);}
+  { const b=kitAt(x,0,z,kitHash(x,z)*6); b.box('stone',1.45,.4,1.45,0,.2,0).box('stone',1.56,.09,1.56,0,.42,0).box('wood',.12,.6,.12,0,.7,0); kitBush(b,0,.75,0,.78,kitHash(z,x)); kitBush(b,.05,1.5,0,.46,kitHash(x,z)); b.done(); } addCollider(x,z,.8);}
 function quarterWell(x,z){
   const spot=offRoad(x,z,2.2,10); if(!spot)return false; x=spot[0]; z=spot[1];
   if(colliderBlocked(x,z,3.2))return false;
@@ -73856,7 +73879,7 @@ function dressLotYards(){
       for(const side of[-1,1])for(const row of[-.05,-.27]){
         const [bx,bz]=at(side*lot.w*.22,lot.d*row);
         aBox(2.3,.24,1.1,bx,.12,bz,'ground',lot.ry);
-        for(let c=0;c<5;c++){ const [cx,cz]=at(side*lot.w*.22+(c-2)*.42,lot.d*row+((c%2)?.2:-.2)); aCone(.2,.55,5,cx,.5,cz,'foliage',0); }
+        for(let c=0;c<5;c++){ const [cx,cz]=at(side*lot.w*.22+(c-2)*.42,lot.d*row+((c%2)?.2:-.2)); { const b=kitAt(cx,.22,cz), q=kitHash(cx,cz); b.turned('foliage',[[.06,0],[.21,.1],[.24,.2],[.13,.33],[0,.36+.1*q]],6,0,0,0,{facet:true,phase:q*6,lump:t=>1+.18*Math.sin(t*3)}); b.done(); } }
       }
       const gate=.9, half=lot.w*.42;
       for(const side of[-1,1]){
@@ -73873,7 +73896,7 @@ function dressLotYards(){
         if(!free(tx,tz,1.7))continue;
         const h=2.8+terrainHash(Math.round(tx*9),Math.round(tz*9))*1.6;
         aCyl(.2,.3,h,5,tx,h/2,tz,'wood');
-        aCone(1.6,2.3,6,tx,h+.8,tz,'foliage'); aCone(1.15,1.8,6,tx,h+1.9,tz,'foliage');
+        { const b=kitAt(tx,0,tz); kitBush(b,0,h-.35,0,1.45,kitHash(tx,tz)); kitBush(b,.15,h+.95,.1,.95,kitHash(tz,tx)); b.done(); }
         addCollider(tx,tz,.5);
       }
       orchards++;
@@ -74119,8 +74142,7 @@ function blockYard(cx,cz,block,rnd){
       if(colliderBlocked(px,pz,1.7))continue;
       const h=3.4+rnd(s+280)*2.4;
       aCyl(.24,.34,h,5,px,h/2,pz,'wood');
-      aCone(1.7+rnd(s+320)*.9,2.6,6,px,h+.9,pz,'foliage');
-      aCone(1.3+rnd(s+360)*.7,2.0,6,px,h+2.1,pz,'foliage');
+      { const b=kitAt(px,0,pz); kitBush(b,0,h-.4,0,1.5+rnd(s+320)*.7,kitHash(px,pz)); kitBush(b,.2,h+1.0,-.1,1.05+rnd(s+360)*.5,kitHash(pz,px)); b.done(); }
       addCollider(px,pz,.5); n++;
     } else if(pick<.80){                             // a low yard wall
       const len=4.5+rnd(s+400)*7.0, ry=rnd(s+440)*Math.PI*2;
