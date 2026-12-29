@@ -14,11 +14,10 @@ L.hooks.say=say;
 const World=(()=>{
   const doors=new Map(), byRec=new Map(), numbers={};
   const add=d=>{ const n=numbers[d.ward]=(numbers[d.ward]||0)+1; d.no=n; doors.set(d.key,d); if(d.rec)byRec.set(d.rec,d); return d; };
-  const capital=s=>s.charAt(0).toUpperCase()+s.slice(1);
   E.cells.doors.forEach((rec,i)=>{ const ward=P.wardAt(rec.outsideX,rec.outsideZ); const d=add({key:'c'+i,rec,kind:'cell',x:rec.outsideX,z:rec.outsideZ,w:rec.w,d:rec.d,ward,trade:rec.cell.trade}); d.name=rec.name; d.called='No. '+d.no+', '+rec.name; });
   E.doors.filter(r=>r.kind==='home').forEach((rec,i)=>{ const ward=P.wardAt(rec.outsideX,rec.outsideZ); const d=add({key:'h'+i,rec,kind:'home',x:rec.outsideX,z:rec.outsideZ,w:rec.w,d:rec.d,ward}); d.name=rec.name; d.called='No. '+d.no+', '+rec.name; });
   E.shops.forEach((shop,i)=>{ if(shop.dead)return; const x=shop.stepX, z=shop.stepZ, ward=P.wardAt(x,z), rec=shop.room&&shop.record?shop.record:null;
-    const d=add({key:'s'+i,rec,shop,kind:'shop',x,z,w:rec?rec.w:5,d:rec?rec.d:4,ward,trade_:shop.kind}); d.name=P.shopName(shop); d.called=capital(d.name); });
+    const d=add({key:'s'+i,rec,shop,kind:'shop',x,z,w:rec?rec.w:5,d:rec?rec.d:4,ward,trade_:shop.kind}); d.name=P.shopName(shop); d.called=d.name; });
   const list=[...doors.values()], inside=list.filter(d=>L.WARDS[d.ward]);
   const houses=inside.filter(d=>d.kind!=='shop'), shops=inside.filter(d=>d.kind==='shop');
   // Two rooms the city does not advertise, one with three walls of somebody

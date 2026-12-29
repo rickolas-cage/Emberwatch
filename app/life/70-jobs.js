@@ -22,7 +22,7 @@ L.jobs=(()=>{
     const J={id:board+day+'-'+i,board,kind,day,due:0,pay:0,rep:4,ward:null};
     const houses=W.houses(), folk=W.folk().filter(f=>!S.hollow[f.name]), shops=W.shops();
     const far=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-    const to=(d,extra={})=>{ J.door=d.key; J.x=d.x; J.z=d.z; J.ward=d.ward; J.place=d.called||d.name; Object.assign(J,extra); };
+    const to=(d,extra={})=>{ J.door=d.key; J.x=d.x; J.z=d.z; J.ward=d.ward; J.place=d.kind==='shop'?d.name:d.called||d.name; Object.assign(J,extra); };
     if(kind==='parcel'){ const d=near(houses,at.x,at.z,120,620,r), odd=r()<.4; to(d,{wt:1+Math.floor(r()*4),odd,inside:odd?L.pick(['moonmilk','belldust','o_heart','goldwatch','banned','necklace'],r):L.pick(['shawl','spoons','cheese','psalter'],r)});
       J.pay=9+far(d,at)*.045+(odd?14:0); J.due=1; J.title='Carry a parcel to '+J.place; J.text=odd?'It is warm, and it should not be. Do not open it.':'A parcel, tied twice. Do not open it.'; }
     else if(kind==='letter'){ const d=L.pick(W.wilds(),r); J.x=d.x; J.z=d.z; J.ward='beyond the wall'; J.place=d.name; J.pay=20+Math.hypot(d.x-at.x,d.z-at.z)*.05; J.due=2; J.title='Take a letter out to '+d.name; J.text='Leave it where it will be found. The road is dark most of the way.'; }

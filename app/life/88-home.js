@@ -12,7 +12,7 @@ const Home=(()=>{
     if(D.up.press){ const p=spot(hw,-hd*.2); spots.push({k:'press',x:p[0],z:p[1],r:1.8}); put(box(.5,.5,.4,M.wood,p[0],.35,p[1])); put(box(.44,.08,.34,M.dark,p[0],.66,p[1])); put(box(.44,.08,.34,M.dark,p[0],.82,p[1])); put(cyl(.03,.03,.5,6,M.dark,p[0],1.05,p[1])); put(box(.5,.05,.05,M.dark,p[0],1.3,p[1])); }
     if(D.up.still){ const p=spot(0,-hd); put(cyl(.3,.34,.6,10,mat(0x9c6436,{metalness:.65,roughness:.35}),p[0],.42,p[1])); put(cyl(.05,.24,.3,10,mat(0x9c6436,{metalness:.65,roughness:.35}),p[0],.86,p[1])); }
     if(D.up.shrine){ const p=spot(-hw,hd*.1); put(box(.5,.7,.3,M.stone,p[0],.45,p[1])); put(box(.05,.22,.05,M.amber,p[0],.92,p[1])); put(box(.24,.4,.05,M.arcane,p[0],1.1,p[1]-.1)); }
-    if(D.up.slab){ const p=spot(hw*.2,hd*.1); put(box(1.0,.5,.55,mat(0xc9cfd2,{roughness:.3}),p[0],.35,p[1])); }
+    if(D.up.slab){ const p=spot(hw*.2,hd*.1); put(box(1.0,.5,.55,mat(0x868f94,{roughness:.35}),p[0],.35,p[1])); }
     if(S.mate&&S.home===d.key){ const p=spot(hw*.4,-hd*.4), n=World.byName.get(S.mate); spots.push({k:'mate',x:p[0],z:p[1],r:2.2}); const f=Figures.make('home:'+S.mate,{fem:n?.presentation==='fem'||L.unit(S.mate)<.5,robe:0x5a4a6a}); Figures.put(f,p[0],y+.1,p[1],Math.atan2(rec.insideX-p[0],rec.insideZ-p[1])); mate=f; }
     scene.add(g); }
   let mate=null;

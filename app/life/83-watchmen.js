@@ -6,7 +6,7 @@ const Watchmen=(()=>{
     // A lantern in the left hand, a halberd in the right.
     const lan=new THREE.Group(); lan.add(box(.17,.24,.17,glow(0xffb45e),0,0,0),box(.21,.03,.21,M.dark,0,.14,0),box(.21,.03,.21,M.dark,0,-.14,0)); lan.position.set(.05,-.62,.14); f.parts.leftArm.add(lan);
     const pole=new THREE.Group(); pole.add(cyl(.022,.026,2.3,6,M.wood,0,0,0),box(.05,.42,.26,M.dark,0,1.05,.1),cyl(.001,.04,.3,5,M.dark,0,1.3,0)); pole.position.set(0,-.55,.16); f.parts.rightArm.add(pole); f.carry=true; f.parts.rightArm.rotation.x=-.12;
-    const m={f,x:0,z:0,yaw:0,path:null,pi:0,mode:'off',think:0,ph:i,ease:0}; m.light=E.lampLight(0xffb060,.62,8); m.light.intensity=0; scene.add(m.light); E.addLamp(m.light); men[i]=m; return m; }
+    const m={f,x:0,z:0,yaw:0,path:null,pi:0,mode:'off',think:0,ph:i,ease:0}; m.light=E.lampLight(0xffb060,.4,8); m.light.intensity=0; scene.add(m.light); E.addLamp(m.light); men[i]=m; return m; }
   const count=()=>{ const base={labour:1,market:2,still:3,ember:2}[watchId()]||2; return Math.min(6,base+(L.heat(World.wardHere())>40?1:0)+(L.heat(World.wardHere())>70?2:0)); };
   function place(m){ for(let i=0;i<14;i++){ const a=Math.random()*6.283, r=42+Math.random()*46, x=player.x+Math.cos(a)*r, z=player.z+Math.sin(a)*r; if(x*x+z*z>W2||P.colliderBlocked(x,z,.6))continue; if(i<9&&!E.onRoad(x,z,0))continue; m.x=x; m.z=z; m.mode='walk'; m.path=null; m.f.g.visible=true; return true; } return false; }
   function hide(m){ m.mode='off'; m.f.g.visible=false; m.light.intensity=0; }
@@ -31,7 +31,7 @@ const Watchmen=(()=>{
       if(m.path){ const p=m.path[m.pi]; if(p){ tx=p[0]; tz=p[1]; if(Math.hypot(tx-m.x,tz-m.z)<.6){ m.pi++; if(m.pi>=m.path.length)m.path=null; } } else m.path=null; }
       let moving=0; if(tx!==null){ const dx=tx-m.x,dz=tz-m.z,q=Math.hypot(dx,dz); if(q>.3){ const st=Math.min(q,speed*dt); m.x+=dx/q*st; m.z+=dz/q*st; m.want=Math.atan2(dx,dz); moving=1; } }
       if(m.want!==undefined){ let diff=Math.atan2(Math.sin(m.want-m.yaw),Math.cos(m.want-m.yaw)); m.yaw+=diff*Math.min(1,dt*7); }
-      m.ease+=(moving-m.ease)*Math.min(1,dt*6); m.ph+=dt*speed*(speed>5?1.7:3.1)*m.ease; Figures.stride(m.f,m.ph,m.ease*(speed>5?1.25:.8)); m.f.g.position.set(m.x,Math.abs(Math.sin(m.ph))*.03,m.z); m.f.g.rotation.y=m.yaw; m.light.intensity=.62*m.light.userData.lampScale*(.94+.06*Math.sin(t*9+m.ph)); m.light.position.set(m.x+Math.sin(m.yaw+.5)*.45,1.05,m.z+Math.cos(m.yaw+.5)*.45);
+      m.ease+=(moving-m.ease)*Math.min(1,dt*6); m.ph+=dt*speed*(speed>5?1.7:3.1)*m.ease; Figures.stride(m.f,m.ph,m.ease*(speed>5?1.25:.8)); m.f.g.position.set(m.x,Math.abs(Math.sin(m.ph))*.03,m.z); m.f.g.rotation.y=m.yaw; m.light.intensity=.34*m.light.userData.lampScale*(.94+.06*Math.sin(t*9+m.ph)); m.light.position.set(m.x+Math.sin(m.yaw+.5)*.8,1.0,m.z+Math.cos(m.yaw+.5)*.8);
     } }
   return {tick,alert,men,chasing:()=>men.some(m=>m&&m.mode==='chase'),wanted,calm:()=>{ wantAt=0; lastSeen=null; for(const m of men)if(m&&m.mode!=='off')m.mode='walk'; grace=P.now()+10; },stand:()=>{},clear:()=>{ wantAt=0; lastSeen=null; men.forEach(m=>m&&hide(m)); grace=P.now()+12; },knock:(x,z,r)=>{ let n=0; for(const m of men)if(m&&m.mode!=='off'&&Math.hypot(m.x-x,m.z-z)<r){ m.down=7; m.mode='walk'; m.path=null; n++; } return n; },headstart:()=>{ grace=P.now()+3.5; wantAt=P.now()+30; lastSeen={x:player.x,z:player.z,t:P.now()}; men.forEach(m=>{ if(m&&m.mode!=='off'&&dist(m.x,m.z)<20)m.mode='chase'; }); }};
 })();
