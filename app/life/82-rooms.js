@@ -1,10 +1,8 @@
 // ---- other people's rooms -------------------------------------------------------------
 // Going in, going through the drawers, and who wakes.
 const Rooms=(()=>{
-  const RESTOCK=6;
   let cur=null;                                  // the room you are in: {d, rec, spots, alarm, mode, ...}
-  const record=k=>{ const e=Math.floor((S.day+L.hash('restock',k)%RESTOCK)/RESTOCK), r=S.doorDay[k]; return r&&r.e===e?r:null; };
-  const grade=d=>L.clamp(Math.round(L.wardOf(d.ward).wealth*1.5+(d.kind==='shop'?1:0)+L.unit(P.seed,'lock',d.key)*1.8-.6)+(d.grand?1:0),1,5);
+  const {epochOf,record,grade,drawer:contents}=L.finds;
   const inBox=(rec,x,z,m=.15)=>{ let dx=x-rec.cx,dz=z-rec.cz; if(rec.ry){ const co=Math.cos(rec.ry),si=Math.sin(rec.ry); [dx,dz]=[dx*co-dz*si,dx*si+dz*co]; } return Math.abs(dx)<rec.w/2-m&&Math.abs(dz)<rec.d/2-m; };
   const NAMES={bed:['under the mattress','LOOK'],chest:['the chest','OPEN'],shelf:['the shelf','LOOK'],table:['the table drawer','OPEN'],hearth:['behind the hearthstone','LOOK'],cask:['behind the cask','LOOK'],counter:['the till','OPEN'],stock:['the stock','LOOK']};
   function kindOf(c,shop){ if(!c.box)return c.r>.6?'table':'cask'; const a=c.hw*2,b=c.hd*2,big=Math.max(a,b),small=Math.min(a,b); if(shop)return big>2&&small>.7?'counter':'stock'; if(big>1.9&&small>1.1)return 'bed'; if(big<1.1)return 'chest'; if(small<.5)return 'shelf'; return big<1.7?'hearth':'table'; }
@@ -13,16 +11,6 @@ const Rooms=(()=>{
     else { const set=new Set(); for(let x=-rec.w/2;x<=rec.w/2;x+=1.5)for(let z=-rec.d/2;z<=rec.d/2;z+=1.5)for(const c of P.collidersNearPoint(rec.cx+x,rec.cz+z))set.add(c); cs=[...set].filter(c=>!c.wall&&!c.door&&!c.open&&inBox(rec,c.x,c.z,-.1)&&(c.box?Math.max(c.hw,c.hd)<2.6&&Math.min(c.hw,c.hd)>.12:c.r<1.2)); }
     for(const c of cs){ if(seen.some(q=>Math.hypot(q.x-c.x,q.z-c.z)<.7))continue; const k=kindOf(c,d.kind==='shop'); if(k==='cask'&&list.filter(q=>q.k==='cask').length)continue; seen.push(c); list.push({i:list.length,x:c.x,z:c.z,k,r:(c.box?Math.min(c.hw,c.hd):c.r)+1.35}); if(list.length>=6)break; }
     return list; }
-  // What is in a drawer is settled before you open it.
-  function contents(d,spot){ const k=d.key, r=L.rng(L.hash(S.seed,'loot',k,epochOf(k),spot.i)), w=L.wardOf(d.ward).wealth*(d.grand?1.8:1), out=[]; let coin=0;
-    if(d.kind==='shop'){ if(spot.k==='counter')coin=Math.round((9+r()*26)*w*(1+L.rank()*.12)); else { const goods=L.SHOP_GOODS[d.trade_]||['bread'], id=L.pick(goods,r); out.push([id,Math.max(1,Math.min(5,Math.round((14+r()*22)*w/L.GOODS[id].base)))]); } return {coin,items:out}; }
-    if(r()<.22)return {coin:0,items:[]};
-    if(r()<.42)coin=Math.round((2+r()*9)*w);
-    const tier=r()<.1+w*.07?3:r()<.16+w*.16?2:r()<.62?1:0, cap=w>1.7?3:w>1.1?2:w>.75?2:1;
-    if(r()<.72){ const pool=Object.keys(L.LOOT).filter(id=>L.LOOT[id].tier<=Math.min(tier,cap)&&L.LOOT[id].tier>=Math.min(tier,cap)-1), id=L.pick(pool,r); if(L.LOOT[id].coin)coin+=Math.round(L.LOOT[id].base*w*(.6+r()*.6)); else out.push([id,1]); }
-    if(r()<.25)out.push([L.pick(['bread','cheese','tallow','cider','onions'],r),1]); if(r()<.05)out.push(['violet',1]);
-    if(d.trade==='granary')out.push(['rye',2]); if(d.trade==='forges')out.push([r()<.7?'nails':'hinges',1]);
-    return {coin,items:out}; }
   const people=d=>{ if(!d||d.venue||d.vacant&&!S.deeds[d.key]||d.kind==='shop')return 0; const D=S.deeds[d.key]; if(D&&D.mode!=='let')return 0; return D?2:World.householdSize(d.key); };
   function enter(rec){ const d=World.byRec.get(rec); if(!d)return; const own=S.deeds[d.key], still=isStill();
     cur={d,rec,at:P.now(),spots:[],alarm:0,taken:0,woke:0,own:!!own&&own.mode!=='let',mode:'guest',stealth:!!Rooms.breaking};
@@ -61,7 +49,6 @@ const Rooms=(()=>{
       if(c.coin){ L.earn(c.coin,'theft'); got.push(L.money(c.coin)); }
       for(const [id,n] of c.items){ const g=L.give(id,n); if(g){ got.push((g>1?g+' × ':'')+L.item(id).name); if(L.item(id).taint)L.taint(L.item(id).taint); } else got.push(L.item(id).name+', too much to carry'); }
       if(got.length){ if(!cur.taken){ S.counts.houses++; if(d.kind==='shop')S.counts.shops++; L.market.act('theft'); for(const id of L.SHOP_GOODS[d.trade_]||[])S.mk.x[id]=L.clamp(S.mk.x[id]+.03,-1.5,1.7); } cur.taken++; Sound.play('coin'); say(L.cap(L.listing(got))+'.',3400); } else say(L.pick(['String. A key to nothing.','Letters, tied up. You leave them.','Dust, and a child’s tooth in a twist of paper.','Nothing. Somebody has been here before you, or life has.'],Math.random),2800); } }); }
-  const epochOf=k=>Math.floor((S.day+L.hash('restock',k)%RESTOCK)/RESTOCK);
   function offers(rec){ if(!cur||cur.rec!==rec)return []; const d=cur.d, out=[];
     if(cur.mode==='venue')return Venues.roomOffers(d); if(cur.mode==='own')return Home.offers(d);
     const got=record(d.key)?.got||[];

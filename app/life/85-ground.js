@@ -1,16 +1,15 @@
 // ---- what is under the ground, and cut into the stones ---------------------------------------
 const Graves=(()=>{
-  const FRESH=11, {M,mat,cyl}=Prop; const mounds=new Map(), earth=mat(0x2a221b);
-  const age=i=>S.graves[i]===undefined?99:S.day-S.graves[i];
-  function holds(i){ const r=L.rng(L.hash(S.seed,'grave',i,S.graves[i]??-1)), out=[]; if(r()<.62)out.push(L.weighted(Object.keys(L.RELICS),r,id=>L.RELICS[id].odds)); if(r()<.7)out.push('o_'+L.weighted(Object.keys(L.ORGANS),r,id=>L.ORGANS[id].odds)); if(r()<.28)out.push('o_teeth'); if(r()<.16)out.push('ring'); return {items:out,coin:r()<.4?Math.round(3+r()*22):0,bad:r()<.13}; }
+  const FRESH=L.finds.FRESH, {M,mat,cyl}=Prop; const mounds=new Map(), earth=mat(0x2a221b);
+  const {graveAge:age,grave:holds}=L.finds;
   function mound(i){ if(mounds.has(i))return; const g=World.graves()[i]; if(!g)return; const m=new THREE.Mesh(new THREE.ConeGeometry(.95,.42,7),earth); m.scale.set(.7,1,1.25); m.position.set(g.x,E.terrainAt(g.x,g.z)+.16,g.z+1.15); m.rotation.y=i; scene.add(m); mounds.set(i,m); }
   function sync(){ for(const g of World.graves()){ const dug=age(g.i)<FRESH; if(dug)mound(g.i); const m=mounds.get(g.i); if(m)m.visible=dug; } }
-  function dig(g,spell){ const open=()=>{ const h=holds(g.i), got=[]; S.graves[g.i]=S.day; S.counts.graves++; mound(g.i); mounds.get(g.i).visible=true;
+  function dig(g,spell){ const open=()=>{ const h=holds(g.i), got=[]; L.finds.dug(g.i); mound(g.i); mounds.get(g.i).visible=true;
       if(h.bad&&!spell){ Sound.play('shout'); if(L.hurt(17,'grave')){ Trouble.death('in a hole you dug yourself'); return; } L.nerve(-16); say('Something in there was not finished. It has your sleeve, and then some of your arm.',5000); }
       if(h.coin){ L.earn(h.coin,'grave'); got.push(L.money(h.coin)); } for(const id of h.items){ if(L.give(id,1))got.push(L.item(id).name); else got.push(L.item(id).name+' (left, too heavy)'); }
       for(const J of L.jobs.wants('grave',{grave:g.i})){ J.have=true; got.push('the ring you were sent for'); }
-      L.taint(5); L.nerve(-8); L.market.act('grave'); const seen=Sense.witnesses(26); for(const n of g.kin)L.like(n,seen.length?-26:-7,'grave'); if(seen.length)say(seen[0].name+' is standing very still, looking at you and the spade.',4200); else say(got.length?g.name+' gives up '+L.listing(got)+'.':g.name+' has nothing. Somebody has been before you.',5200); L.note('You opened the '+g.name+' grave.'); L.save(); };
-    if(spell){ open(); return; } Task.start({label:'Digging',secs:L.graft('thirdhand')?5.5:8,noise:.5,sound:'dig',stay:2,done:open}); }
+      L.taint(6); L.nerve(-11); L.market.act('grave'); const seen=Sense.witnesses(26); for(const n of g.kin)L.like(n,seen.length?-26:-7,'grave'); if(seen.length)say(seen[0].name+' is standing very still, looking at you and the spade.',4200); else say(got.length?g.name+' gives up '+L.listing(got)+'.':g.name+' has nothing. Somebody has been before you.',5200); L.note('You opened the '+g.name+' grave.'); L.save(); };
+    if(spell){ open(); return; } Task.start({label:'Digging',secs:L.graft('thirdhand')?7:11,noise:.5,sound:'dig',stay:2,done:open}); }
   function offers(){ if(P.interior())return []; const c=P.wildSites.graves; if(!c||dist(c.cx,c.cz)>24)return []; const out=[]; const near=World.graves().filter(g=>dist(g.x,g.z)<2.5).sort((a,b)=>dist(a.x,a.z)-dist(b.x,b.z))[0]; if(!near)return out; const g=near;
     for(const J of L.jobs.wants('flowers',{grave:g.i}))out.push({x:g.x,z:g.z,r:2.5,bias:2,label:'lay the foxglove for '+g.name,button:'LAY',act:()=>{ L.jobs.did('flowers',{grave:g.i}); for(const n of g.kin)L.like(n,14,'flowers'); }});
     if(age(g.i)<FRESH)return out; if(L.has('spade')&&!Task.busy())out.push({x:g.x,z:g.z,r:2.5,bias:L.jobs.wants('grave',{grave:g.i}).length?2:-.6,label:'open the grave of '+g.name+(L.graft('gravesight')?' ('+(L.listing(holds(g.i).items.map(id=>L.item(id).name))||'nothing')+')':''),button:'DIG',act:()=>dig(g)}); return out; }

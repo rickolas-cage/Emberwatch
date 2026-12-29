@@ -3,12 +3,13 @@
 // worked out from the city (where a door is, who sleeps behind it) stays in W,
 // the view of the world the layer is given; tools/test-life.js gives it another.
 let S=null, W=null;
+L.BILL=900;
 L.KEY='emberwatch.life.v1';
 L.hooks={say:()=>{},log:()=>{},changed:()=>{},sound:()=>{}};
 L.setWorld=w=>{ W=w; }; L.state=()=>S; L.setState=s=>{ S=s; };
 L.newLife=(seed,heir)=>{
   S={v:1,seed:seed>>>0,day:1,tick:0,watch:0,coin:14,spent:0,earned:0,
-    debt:{amt:600,due:5,missed:0,paid:0},
+    debt:{amt:L.BILL,due:5,missed:0,paid:0},
     blood:100,bloodCut:0,belly:80,nerve:85,awake:0,
     sat:{bread:2,picks:2},age:{},stash:{},hotSince:{},
     heat:{},bounty:0,taint:0,tolls:0,deaths:0,arrests:0,
@@ -20,7 +21,7 @@ L.newLife=(seed,heir)=>{
     slag:0,rumours:[],log:[],counts:{fish:0,houses:0,graves:0,jobs:0,sold:0,dice:0,leaf:0,shops:0},best:{fish:null},
     mate:null,seat:false,over:null,heir:heir||0,flags:{}};
   L.market.begin();
-  L.note('You died on the north road, in the rain, and the Cold Assay brought you back. They have sent the bill: 600 cinders, first reckoning on day 5.');
+  L.note('You died on the north road, in the rain, and the Cold Assay brought you back. They have sent the bill: '+L.BILL+' cinders, first reckoning on day 5.');
   return S;
 };
 L.save=()=>{ if(!S)return; try{ localStorage.setItem(L.KEY,JSON.stringify(S)); }catch{} };
@@ -79,6 +80,6 @@ L.bodyWatch=(asleep=false)=>{
 L.stashAll=function*(){ for(const k in S.deeds)for(const id in S.deeds[k].stash||{})yield [id,S.deeds[k].stash[id]]; for(const id in S.stash)yield [id,S.stash[id]]; };
 L.worth=()=>{ let v=S.coin-S.debt.amt; for(const id in S.sat)v+=L.market.value(id)*S.sat[id]*.6; for(const [id,n] of L.stashAll())v+=L.market.value(id)*n*.6;
   for(const s in S.scrip)v+=L.market.scrip(s)*S.scrip[s]; for(const k in S.deeds)v+=L.property.value(k)*.9; return Math.round(v); };
-L.RANKS=[[-1e9,'Nobody'],[250,'Lodger'],[1200,'Tenant'],[4500,'Householder'],[14000,'Burgess'],[40000,'Magnate'],[100000,'Alderman'],[210000,'A Name in Vaneth']];
+L.RANKS=[[-1e9,'Nobody'],[250,'Lodger'],[1200,'Tenant'],[4500,'Householder'],[14000,'Burgess'],[35000,'Magnate'],[75000,'Alderman'],[130000,'A Name in Vaneth']];
 L.rank=()=>{ if(S.seat)return L.RANKS.length; const v=Math.max(S.peak||-1e9,L.worth()); let r=0; L.RANKS.forEach((row,i)=>{ if(v>=row[0])r=i; }); return r; };
 L.rankName=()=>S.seat?'The One in the Smaller Chair':L.RANKS[Math.min(L.rank(),L.RANKS.length-1)][1];

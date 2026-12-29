@@ -81769,12 +81769,12 @@ L.FISH={
   fallsalmon:{name:'falls salmon',    base:26, wt:3,  water:['falls'],odds:20,fight:1.6},
   bellfish:  {name:'bellfish',        base:41, wt:2,  water:['well','mere'],odds:6,fight:1.3,watch:['still']},
   drownedcrown:{name:'crowned bream', base:52, wt:3,  water:['mere','pond'],odds:4,fight:1.8},
-  whiteblind:{name:'white blindfish', base:66, wt:1,  water:['well'],odds:7,fight:1.4},
+  whiteblind:{name:'white blindfish', base:52, wt:1,  water:['well'],odds:4,fight:1.4},
   moonsturgeon:{name:'moon sturgeon', base:120,wt:6,  water:['falls','mere'],odds:2.4,fight:2.5,watch:['still','ember']},
   wellmother:{name:'the Well Mother', base:640,wt:8,  water:['well'],odds:.35,fight:3.3,watch:['still'],one:true},
   // and what is not a fish
   boot:      {name:'drowned boot',    base:1,  wt:1,  water:['pond','brook','well','mere'],odds:10,fight:.3,junk:true},
-  purse:     {name:'wet purse',       base:19, wt:.5, water:['well','mere'],odds:4,fight:.3,junk:true},
+  purse:     {name:'wet purse',       base:19, wt:.5, water:['well','mere'],odds:3,fight:.3,junk:true},
   hand:      {name:'somebody’s hand', base:22, wt:1,  water:['mere','falls'],odds:2,fight:.3,junk:true,organ:'hand'}
 };
 L.WATERS={pond:'Foxglove Pond',brook:'the brook',falls:'the Veilscar pools',mere:'the Rain Oath mere',well:'the market well'};
@@ -81919,12 +81919,13 @@ L.SPELLS={
 // worked out from the city (where a door is, who sleeps behind it) stays in W,
 // the view of the world the layer is given; tools/test-life.js gives it another.
 let S=null, W=null;
+L.BILL=900;
 L.KEY='emberwatch.life.v1';
 L.hooks={say:()=>{},log:()=>{},changed:()=>{},sound:()=>{}};
 L.setWorld=w=>{ W=w; }; L.state=()=>S; L.setState=s=>{ S=s; };
 L.newLife=(seed,heir)=>{
   S={v:1,seed:seed>>>0,day:1,tick:0,watch:0,coin:14,spent:0,earned:0,
-    debt:{amt:600,due:5,missed:0,paid:0},
+    debt:{amt:L.BILL,due:5,missed:0,paid:0},
     blood:100,bloodCut:0,belly:80,nerve:85,awake:0,
     sat:{bread:2,picks:2},age:{},stash:{},hotSince:{},
     heat:{},bounty:0,taint:0,tolls:0,deaths:0,arrests:0,
@@ -81936,7 +81937,7 @@ L.newLife=(seed,heir)=>{
     slag:0,rumours:[],log:[],counts:{fish:0,houses:0,graves:0,jobs:0,sold:0,dice:0,leaf:0,shops:0},best:{fish:null},
     mate:null,seat:false,over:null,heir:heir||0,flags:{}};
   L.market.begin();
-  L.note('You died on the north road, in the rain, and the Cold Assay brought you back. They have sent the bill: 600 cinders, first reckoning on day 5.');
+  L.note('You died on the north road, in the rain, and the Cold Assay brought you back. They have sent the bill: '+L.BILL+' cinders, first reckoning on day 5.');
   return S;
 };
 L.save=()=>{ if(!S)return; try{ localStorage.setItem(L.KEY,JSON.stringify(S)); }catch{} };
@@ -81995,7 +81996,7 @@ L.bodyWatch=(asleep=false)=>{
 L.stashAll=function*(){ for(const k in S.deeds)for(const id in S.deeds[k].stash||{})yield [id,S.deeds[k].stash[id]]; for(const id in S.stash)yield [id,S.stash[id]]; };
 L.worth=()=>{ let v=S.coin-S.debt.amt; for(const id in S.sat)v+=L.market.value(id)*S.sat[id]*.6; for(const [id,n] of L.stashAll())v+=L.market.value(id)*n*.6;
   for(const s in S.scrip)v+=L.market.scrip(s)*S.scrip[s]; for(const k in S.deeds)v+=L.property.value(k)*.9; return Math.round(v); };
-L.RANKS=[[-1e9,'Nobody'],[250,'Lodger'],[1200,'Tenant'],[4500,'Householder'],[14000,'Burgess'],[40000,'Magnate'],[100000,'Alderman'],[210000,'A Name in Vaneth']];
+L.RANKS=[[-1e9,'Nobody'],[250,'Lodger'],[1200,'Tenant'],[4500,'Householder'],[14000,'Burgess'],[35000,'Magnate'],[75000,'Alderman'],[130000,'A Name in Vaneth']];
 L.rank=()=>{ if(S.seat)return L.RANKS.length; const v=Math.max(S.peak||-1e9,L.worth()); let r=0; L.RANKS.forEach((row,i)=>{ if(v>=row[0])r=i; }); return r; };
 L.rankName=()=>S.seat?'The One in the Smaller Chair':L.RANKS[Math.min(L.rank(),L.RANKS.length-1)][1];
 // ---- the Cinder Market ------------------------------------------------------------
@@ -82089,12 +82090,14 @@ L.market=(()=>{
   // How much money it takes to move a price. The market takes you more
   // seriously as you do.
   const depth=()=>1100+S.day*30+L.rank()*1000;
-  const push=(id,signed)=>{ const k=L.SCRIP[id]?'s_'+id:key(id); S.mk.x[k]=L.clamp((S.mk.x[k]||0)+signed*.34/(L.SCRIP[id]?depth()*3.2:depth()),-1.6,1.9); };
+  const push=(id,signed)=>{ const k=L.SCRIP[id]?'s_'+id:key(id); if(k.startsWith('c_'))signed*=k==='c_fish'?2.4:1.5;    // fewer people want a fourth pike
+    S.mk.x[k]=L.clamp((S.mk.x[k]||0)+signed*.34/(L.SCRIP[id]?depth()*3.2:depth()),-1.6,1.9); };
   const haggle=buying=>{ let k=1; if(L.graft('tongue'))k*=buying?.9:1.1; if(!buying&&L.graft('widowhands'))k*=.9; return k; };
+  // The Board is chalk: there is nobody at it to talk round.
   // What a counter asks and offers. where: a ward for a shop, 'board' for the
   // market's own. A shop keeps more of it than the board does.
-  function ask(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.ceil(it.price*haggle(true)*(1+L.heat(where)/400))); const k=where==='board'?1.04:1.10*wardK(where,id)*(1+Math.max(0,L.heat(where)-25)/250); return Math.max(1,Math.ceil(value(id)*k*haggle(true))); }
-  function offer(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.floor((it.price||0)*.35)); const k=where==='board'?.96:.87*wardK(where,id)*(1-Math.max(0,L.heat(where)-25)/300); return Math.max(0,Math.floor(value(id)*fresh(id)*k*haggle(false))); }
+  function ask(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.ceil(it.price*haggle(true)*(1+L.heat(where)/400))); const k=where==='board'?1.04:1.10*wardK(where,id)*(1+Math.max(0,L.heat(where)-25)/250); return Math.max(1,Math.ceil(value(id)*k*(where==='board'?1:haggle(true)))); }
+  function offer(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.floor((it.price||0)*.35)); const k=where==='board'?.96:.87*wardK(where,id)*(1-Math.max(0,L.heat(where)-25)/300); return Math.max(0,Math.floor(value(id)*fresh(id)*k*(where==='board'?1:haggle(false)))); }
   function buy(id,n,where){ let got=0,spent=0; for(let i=0;i<n;i++){ const p=ask(id,where); if(p>S.coin||L.room(id)<1)break; if(!L.pay(p,'goods'))break; L.give(id,1); got++; spent+=p; if(L.item(id).cat!=='tool')push(id,p); } return {got,spent}; }
   function sell(id,n,where,cap=Infinity){ let sold=0,made=0; for(let i=0;i<n;i++){ if(!L.has(id))break; const p=offer(id,where); if(made+p>cap)break; L.take(id); sold++; made+=p; push(id,-p); } if(made)L.earn(made,'goods'); S.counts.sold+=sold; return {sold,made}; }
   function buyScrip(id,n){ let got=0,spent=0; for(let i=0;i<n;i++){ const p=Math.ceil(scrip(id)*1.02); if(!L.pay(p,'scrip'))break; got++; spent+=p; push(id,p); } if(got){ S.cost[id]=((S.cost[id]||0)*(S.scrip[id]||0)+spent)/((S.scrip[id]||0)+got); S.scrip[id]=(S.scrip[id]||0)+got; } return {got,spent}; }
@@ -82116,10 +82119,11 @@ L.market=(()=>{
 L.debt=(()=>{
   const rate=()=>L.graft('debtknot')?.0125:.025;
   const EVERY=4;
-  const least=()=>Math.min(S.debt.amt,Math.max(25,Math.ceil(S.debt.amt*.12)));
+  const least=()=>Math.min(S.debt.amt,Math.max(25,Math.ceil(S.debt.amt*.1)));
   const credit=()=>Math.max(0,Math.round(150+Math.max(0,L.worth()+S.debt.amt)*.45-S.debt.amt));
   function pay(n){ n=Math.min(n,S.coin,Math.ceil(S.debt.amt)); if(n<=0||!L.pay(n,'debt'))return 0; S.debt.amt=Math.max(0,S.debt.amt-n); S.debt.paid+=n; if(S.debt.amt<1){ S.debt.amt=0; if(!S.flags.cleared){ S.flags.cleared=1; L.note('Your account at the Cold Assay stands at nothing. The clerk looks at you as if you had been taken off a shelf.'); } } return n; }
-  function borrow(n){ n=Math.min(n,credit()); if(n<=0)return 0; if(S.debt.amt<1)S.debt.due=S.day+EVERY; S.debt.amt+=n; S.coin+=n; return n; }
+  function borrow(n){ n=Math.min(n,credit()); if(n<=0)return 0; owe(n); S.coin+=n; return n; }
+  const owe=n=>{ if(S.debt.amt<1){ S.debt.due=S.day+EVERY; S.debt.paid=0; S.debt.least=null; } S.debt.amt+=n; };
   // The morning of a reckoning. Returns what they took, for the telling.
   function morning(){
     if(S.debt.amt<=0){ S.debt.missed=0; S.debt.paid=0; return null; }
@@ -82137,7 +82141,7 @@ L.debt=(()=>{
   }
   // Dying costs what they think you can pay.
   const deathBill=()=>Math.round(120+S.deaths*40+Math.max(0,L.worth())*.035);
-  return {rate,least:()=>S.debt.least||least(),credit,pay,borrow,morning,deathBill,EVERY};
+  return {rate,least:()=>S.debt.least||least(),credit,pay,borrow,owe,morning,deathBill,EVERY};
 })();
 // ---- doors, and owning them ------------------------------------------------------
 // Any door in the city can be bought: the 1,300 houses, the walk-in homes, the
@@ -82145,12 +82149,13 @@ L.debt=(()=>{
 L.property=(()=>{
   const MODES={let:'let to a household',live:'your own',front:'run as an honest shop',thumb:'run with a thumb on the scale',fence:'run as a front',empty:'standing empty'};
   const door=k=>W.door(k);
+  const LEVY=.05;
   const owned=k=>!!S.deeds[k];
   const base=k=>{ const d=door(k); if(!d)return 0; const w=L.wardOf(d.ward).wealth, size=L.clamp((d.w*d.d)/42,.5,1.9);
     let v=360*Math.pow(w,2.5)*size; if(d.kind==='shop')v=v*2.6+1500*w; if(d.kind==='home')v*=1.35; if(d.trade)v*=1.25; if(d.grand)v=d.grand; return Math.max(70,v); };
   const value=k=>{ const d=door(k); if(!d)return 0; const up=S.deeds[k]?.up||{}; let extra=0; for(const u in up)extra+=(UPGRADES[u]?.price||0)*(up[u]===true?1:up[u])*.5; return Math.round(base(k)*Math.exp(S.mk.ward[d.ward]||0)*(1-.35*(1-(S.deeds[k]?.cond??1)))+extra); };
   const ask=k=>Math.round(value(k)*(people(k)?1.12:1)*(L.graft('tongue')?.95:1)*(1-Math.min(.12,.01*wardCount(door(k).ward))));
-  const wardCount=w=>Object.keys(S.deeds).filter(k=>door(k)?.ward===w).length;
+  const wardCount=w=>{ let n=0; for(const k in S.deeds)if(door(k)?.ward===w)n++; return n; };
   const name=k=>{ const d=door(k); return d?(d.called||d.name)+' in '+d.ward:'a door'; };
   const people=k=>{ const d=door(k); return d.kind==='shop'?0:Math.max(0,W.householdSize?W.householdSize(k):2); };
   const UPGRADES={
@@ -82201,6 +82206,9 @@ L.property=(()=>{
       // somebody else knows about locks too
       if((D.mode==='live'||D.mode==='empty')&&Object.keys(D.stash).length&&!S.mateGuards&&r()<(D.up.lock?.006:.035)*(1.6-Math.min(1,L.wardOf(d.ward).watch))){ const ids=Object.keys(D.stash), id=L.pick(ids,r), n=Math.max(1,Math.ceil(D.stash[id]*.6)); D.stash[id]-=n; if(D.stash[id]<=0)delete D.stash[id]; L.note('Someone has been in '+name(k)+'. They took '+(n>1?n+' × ':'')+L.item(id).name+' and washed a cup.'); }
     }
+    // Every seventh morning the Great Hall wants its share of what you own. What
+    // you cannot pay the Assay pays for you, which is how it gets its customers.
+    if(S.day%7===0){ let v=0; for(const k of Object.keys(S.deeds))v+=value(k); const levy=Math.round(v*LEVY); if(levy>=5){ const had=Math.min(S.coin,levy); L.pay(had,'levy'); const short=levy-had; if(short>0){ L.debt.owe(short); L.note('The Great Hall’s levy on your doors was '+L.money(levy)+'. You were '+L.coin(short)+' short. The Cold Assay has kindly covered it.'); } else L.note('The Great Hall took its levy on your doors: '+L.money(levy)+'.'); } }
     const total=Math.round(rents+shops); if(total>0){ L.earn(total,'property'); L.note((rents?'Rents '+L.money(rents):'')+(rents&&shops?', ':'')+(shops?(rents?'takings ':'Takings ')+L.money(shops):'')+'.'); }
     return {rents,shops,count};
   }
@@ -82213,7 +82221,48 @@ L.property=(()=>{
   function harvest(k){ const D=S.deeds[k]; let n=0; const keep=[]; for(const p of D.pots){ if(S.day-p.day>=3)n+=5+Math.floor(L.unit(S.seed,k,p.day,n)*4); else keep.push(p); } D.pots=keep; if(n){ D.drying=D.drying||[]; D.drying.push({day:S.day,n}); S.counts.leaf+=n; } return n; }
   function dried(k){ const D=S.deeds[k]; let n=0; D.drying=(D.drying||[]).filter(q=>{ if(S.day>q.day){ n+=q.n; return false; } return true; }); if(n)D.stash.emberleaf=(D.stash.emberleaf||0)+n; return n; }
   function press(k){ const D=S.deeds[k], n=Math.floor((D.stash.emberleaf||0)/3); if(!D.up.press||!n)return 0; D.stash.emberleaf-=n*3; if(!D.stash.emberleaf)delete D.stash.emberleaf; D.stash.rosin=(D.stash.rosin||0)+n; return n; }
-  return {MODES,UPGRADES,owned,base,value,ask,name,people,rentOf,takings,buy,sell,lose,evict,setRent,upgrade,room,held,put,get,morning,repair,repairCost,plant,ripe,harvest,dried,press,wardCount};
+  return {LEVY,MODES,UPGRADES,owned,base,value,ask,name,people,rentOf,takings,buy,sell,lose,evict,setRent,upgrade,room,held,put,get,morning,repair,repairCost,plant,ripe,harvest,dried,press,wardCount};
+})();
+// ---- what is in the drawer, and under the stone --------------------------------------
+// Settled before anyone looks: the same drawer on the same day always holds the
+// same thing. A robbed house has filled its drawers again within six days, a
+// grave within eleven, and nobody has asked how.
+L.finds=(()=>{
+  const RESTOCK=6, FRESH=11;
+  const epochOf=k=>Math.floor((S.day+L.hash('restock',k)%RESTOCK)/RESTOCK);
+  const record=k=>{ const r=S.doorDay[k]; return r&&r.e===epochOf(k)?r:null; };
+  // How good the lock is, one to five.
+  const grade=d=>L.clamp(Math.round(L.wardOf(d.ward).wealth*1.5+(d.kind==='shop'?1:0)+L.unit('lock',d.key)*1.8-.6)+(d.grand?1:0),1,5);
+  function drawer(d,spot){
+    const k=d.key, r=L.rng(L.hash(S.seed,'loot',k,epochOf(k),spot.i)), w=L.wardOf(d.ward).wealth*(d.grand?1.8:1), out=[]; let coin=0;
+    if(d.kind==='shop'){
+      if(spot.k==='counter')coin=Math.round((9+r()*26)*w*(1+L.rank()*.12));
+      else { const goods=L.SHOP_GOODS[d.trade_]||['bread'], id=L.pick(goods,r); out.push([id,Math.max(1,Math.min(5,Math.round((14+r()*22)*w/L.GOODS[id].base)))]); }
+      return {coin,items:out};
+    }
+    if(r()<.18)return {coin:0,items:[]};
+    if(r()<.5)coin=Math.round((4+r()*13)*w);
+    const tier=r()<.1+w*.08?3:r()<.18+w*.18?2:r()<.7?1:0, cap=w>1.7?3:w>1.1?2:w>.75?2:1, top=Math.min(tier,cap);
+    if(r()<.78){ const pool=Object.keys(L.LOOT).filter(id=>L.LOOT[id].tier<=top&&L.LOOT[id].tier>=top-1), id=L.pick(pool,r); if(L.LOOT[id].coin)coin+=Math.round(L.LOOT[id].base*w*(.6+r()*.6)); else out.push([id,1]); }
+    if(r()<.25)out.push([L.pick(['bread','cheese','tallow','cider','onions'],r),1]);
+    if(r()<.05)out.push(['violet',1]);
+    if(d.trade==='granary')out.push(['rye',2]);
+    if(d.trade==='forges')out.push([r()<.7?'nails':'hinges',1]);
+    return {coin,items:out};
+  }
+  // The more of them you open in a night, the more of them know about it.
+  const dugToday=()=>S.flags.dug&&S.flags.dug[0]===S.day?S.flags.dug[1]:0;
+  function dug(i){ S.graves[i]=S.day; S.counts.graves++; S.flags.dug=[S.day,dugToday()+1]; }
+  const graveAge=i=>S.graves[i]===undefined?99:S.day-S.graves[i];
+  function grave(i){
+    const r=L.rng(L.hash(S.seed,'grave',i,S.graves[i]??-1)), out=[];
+    if(r()<.45)out.push(L.weighted(Object.keys(L.RELICS),r,id=>L.RELICS[id].odds));
+    if(r()<.6)out.push('o_'+L.weighted(Object.keys(L.ORGANS),r,id=>L.ORGANS[id].odds));
+    if(r()<.28)out.push('o_teeth');
+    if(r()<.16)out.push('ring');
+    return {items:out,coin:r()<.4?Math.round(3+r()*22):0,bad:r()<.1+.07*dugToday()};
+  }
+  return {RESTOCK,FRESH,epochOf,record,grade,drawer,graveAge,grave,dug};
 })();
 // ---- work: the boards, and what is written on them -------------------------------
 // Each tavern and guild keeps a board, wiped and chalked again every morning.
@@ -82235,7 +82284,7 @@ L.jobs=(()=>{
   const near=(list,x,z,lo,hi,r)=>{ const ok=list.filter(d=>{ const q=Math.hypot(d.x-x,d.z-z); return q>=lo&&q<=hi; }); return ok.length?L.pick(ok,r):L.pick(list,r); };
   function make(board,i,day=S.day){
     const B=BOARDS[board], r=L.rng(L.hash(S.seed,'job',board,day,i)), at=W.hall(B.hall)||{x:0,z:0,ward:'Old Vaneth'};
-    const rank=L.rank(), lift=1+rank*.32+Math.min(S.kept,40)*.012, kind=L.pick(B.kinds,r);
+    const rank=L.rank(), lift=1+rank*.26+Math.min(S.kept,40)*.008, kind=L.pick(B.kinds,r);
     const J={id:board+day+'-'+i,board,kind,day,due:0,pay:0,rep:4,ward:null};
     const houses=W.houses(), folk=W.folk().filter(f=>!S.hollow[f.name]), shops=W.shops();
     const far=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -82331,7 +82380,7 @@ L.days=(()=>{
     let guard=0; do{ const id=L.DAY_WATCHES[(S.watch+1)%4]; bell(id,true); }while(S.watch!==0&&++guard<5);
   }
   function die(why){
-    S.deaths++; const bill=L.debt.deathBill(); if(S.debt.amt<1)S.debt.due=S.day+L.debt.EVERY; S.debt.amt+=bill; L.market.act('death');
+    S.deaths++; const bill=L.debt.deathBill(); L.debt.owe(bill); L.market.act('death');
     const lost=[]; for(const id of L.hotHeld()){ if(L.graft('gullet')&&L.item(id).cat!=='organ')continue; lost.push(L.item(id).name); delete S.sat[id]; delete S.age[id]; }
     const drop=Math.round(S.coin*.35); S.coin-=drop; S.blood=Math.max(30,L.bloodMax()*.6); S.nerve=35; S.belly=Math.max(35,S.belly); S.awake=0;
     L.note('You died'+(why?' '+why:'')+'. The Assay brought you back and wrote '+L.money(bill)+' on your page.'+(drop?' Your purse is lighter by '+L.money(drop)+'.':'')); return {bill,drop,lost};
@@ -82339,17 +82388,25 @@ L.days=(()=>{
   return {bell,morning,sleep,die};
 })();
 // ---- Bones and Bells ----------------------------------------------------------------
-// The tavern game. Three dice a throw; six is a bell. You throw as often as you
-// dare and bank what you have; two bells in a throw and the pot is the house's.
+// The tavern game. Three dice a throw; six is a bell, and bells stay on the
+// table. Throw as often as you dare and bank what you have. The third bell ends
+// it. Played perfectly it gives back 99 in the hundred, and nobody plays it so.
 L.dice=(()=>{
-  function start(stake,r=Math.random){ return {stake,pot:0,throws:0,last:null,over:null,r}; }
-  // One throw. Without bells the points are the dice; one bell doubles them.
-  function roll(g){ const d=[0,0,0].map(()=>1+Math.floor(g.r()*6)), bells=d.filter(v=>v===6).length, pts=d.filter(v=>v!==6).reduce((a,b)=>a+b,0); g.throws++; g.last=d;
-    if(bells>=2){ g.over='bust'; g.pot=0; } else g.pot+=pts*(bells?2:1); if(new Set(d).size===1&&d[0]!==6)g.pot+=20; return d; }
-  // What a pot is worth against the stake: break even at 17, double at 32.
-  const pays=pot=>pot<8?0:pot<17?.5:pot<25?1:pot<34?1.6:pot<44?2.4:pot<56?3.6:5.5;
+  function start(stake,r=Math.random){ return {stake,pot:0,bells:0,throws:0,last:null,over:null,r}; }
+  // One throw. The dice add up; a throw with a bell in it counts double, three
+  // alike add a dozen.
+  function roll(g){
+    const d=[0,0,0].map(()=>1+Math.floor(g.r()*6)), bells=d.filter(v=>v===6).length; let pts=d.reduce((a,v)=>a+(v===6?0:v),0)*(bells?2:1);
+    if(d[0]===d[1]&&d[1]===d[2]&&d[0]!==6)pts+=12;
+    g.throws++; g.last=d; g.bells+=bells;
+    if(g.bells>=3){ g.over='bust'; g.pot=0; } else g.pot+=pts;
+    return d;
+  }
+  // What a pot is worth against the stake.
+  const PAYS=[[80,2.8],[58,1.7],[42,1.25],[30,.9],[18,.6]];
+  const pays=pot=>(PAYS.find(p=>pot>=p[0])||[0,0])[1];
   function bank(g){ g.over='bank'; return Math.floor(g.stake*pays(g.pot)); }
-  return {start,roll,pays,bank};
+  return {start,roll,pays,bank,PAYS};
 })();
 // ---- the city, as the life layer sees it --------------------------------------------
 // Everything above this line is arithmetic and runs anywhere; everything from
@@ -82534,10 +82591,8 @@ const Venues=(()=>{
 // ---- other people's rooms -------------------------------------------------------------
 // Going in, going through the drawers, and who wakes.
 const Rooms=(()=>{
-  const RESTOCK=6;
   let cur=null;                                  // the room you are in: {d, rec, spots, alarm, mode, ...}
-  const record=k=>{ const e=Math.floor((S.day+L.hash('restock',k)%RESTOCK)/RESTOCK), r=S.doorDay[k]; return r&&r.e===e?r:null; };
-  const grade=d=>L.clamp(Math.round(L.wardOf(d.ward).wealth*1.5+(d.kind==='shop'?1:0)+L.unit(P.seed,'lock',d.key)*1.8-.6)+(d.grand?1:0),1,5);
+  const {epochOf,record,grade,drawer:contents}=L.finds;
   const inBox=(rec,x,z,m=.15)=>{ let dx=x-rec.cx,dz=z-rec.cz; if(rec.ry){ const co=Math.cos(rec.ry),si=Math.sin(rec.ry); [dx,dz]=[dx*co-dz*si,dx*si+dz*co]; } return Math.abs(dx)<rec.w/2-m&&Math.abs(dz)<rec.d/2-m; };
   const NAMES={bed:['under the mattress','LOOK'],chest:['the chest','OPEN'],shelf:['the shelf','LOOK'],table:['the table drawer','OPEN'],hearth:['behind the hearthstone','LOOK'],cask:['behind the cask','LOOK'],counter:['the till','OPEN'],stock:['the stock','LOOK']};
   function kindOf(c,shop){ if(!c.box)return c.r>.6?'table':'cask'; const a=c.hw*2,b=c.hd*2,big=Math.max(a,b),small=Math.min(a,b); if(shop)return big>2&&small>.7?'counter':'stock'; if(big>1.9&&small>1.1)return 'bed'; if(big<1.1)return 'chest'; if(small<.5)return 'shelf'; return big<1.7?'hearth':'table'; }
@@ -82546,16 +82601,6 @@ const Rooms=(()=>{
     else { const set=new Set(); for(let x=-rec.w/2;x<=rec.w/2;x+=1.5)for(let z=-rec.d/2;z<=rec.d/2;z+=1.5)for(const c of P.collidersNearPoint(rec.cx+x,rec.cz+z))set.add(c); cs=[...set].filter(c=>!c.wall&&!c.door&&!c.open&&inBox(rec,c.x,c.z,-.1)&&(c.box?Math.max(c.hw,c.hd)<2.6&&Math.min(c.hw,c.hd)>.12:c.r<1.2)); }
     for(const c of cs){ if(seen.some(q=>Math.hypot(q.x-c.x,q.z-c.z)<.7))continue; const k=kindOf(c,d.kind==='shop'); if(k==='cask'&&list.filter(q=>q.k==='cask').length)continue; seen.push(c); list.push({i:list.length,x:c.x,z:c.z,k,r:(c.box?Math.min(c.hw,c.hd):c.r)+1.35}); if(list.length>=6)break; }
     return list; }
-  // What is in a drawer is settled before you open it.
-  function contents(d,spot){ const k=d.key, r=L.rng(L.hash(S.seed,'loot',k,epochOf(k),spot.i)), w=L.wardOf(d.ward).wealth*(d.grand?1.8:1), out=[]; let coin=0;
-    if(d.kind==='shop'){ if(spot.k==='counter')coin=Math.round((9+r()*26)*w*(1+L.rank()*.12)); else { const goods=L.SHOP_GOODS[d.trade_]||['bread'], id=L.pick(goods,r); out.push([id,Math.max(1,Math.min(5,Math.round((14+r()*22)*w/L.GOODS[id].base)))]); } return {coin,items:out}; }
-    if(r()<.22)return {coin:0,items:[]};
-    if(r()<.42)coin=Math.round((2+r()*9)*w);
-    const tier=r()<.1+w*.07?3:r()<.16+w*.16?2:r()<.62?1:0, cap=w>1.7?3:w>1.1?2:w>.75?2:1;
-    if(r()<.72){ const pool=Object.keys(L.LOOT).filter(id=>L.LOOT[id].tier<=Math.min(tier,cap)&&L.LOOT[id].tier>=Math.min(tier,cap)-1), id=L.pick(pool,r); if(L.LOOT[id].coin)coin+=Math.round(L.LOOT[id].base*w*(.6+r()*.6)); else out.push([id,1]); }
-    if(r()<.25)out.push([L.pick(['bread','cheese','tallow','cider','onions'],r),1]); if(r()<.05)out.push(['violet',1]);
-    if(d.trade==='granary')out.push(['rye',2]); if(d.trade==='forges')out.push([r()<.7?'nails':'hinges',1]);
-    return {coin,items:out}; }
   const people=d=>{ if(!d||d.venue||d.vacant&&!S.deeds[d.key]||d.kind==='shop')return 0; const D=S.deeds[d.key]; if(D&&D.mode!=='let')return 0; return D?2:World.householdSize(d.key); };
   function enter(rec){ const d=World.byRec.get(rec); if(!d)return; const own=S.deeds[d.key], still=isStill();
     cur={d,rec,at:P.now(),spots:[],alarm:0,taken:0,woke:0,own:!!own&&own.mode!=='let',mode:'guest',stealth:!!Rooms.breaking};
@@ -82594,7 +82639,6 @@ const Rooms=(()=>{
       if(c.coin){ L.earn(c.coin,'theft'); got.push(L.money(c.coin)); }
       for(const [id,n] of c.items){ const g=L.give(id,n); if(g){ got.push((g>1?g+' × ':'')+L.item(id).name); if(L.item(id).taint)L.taint(L.item(id).taint); } else got.push(L.item(id).name+', too much to carry'); }
       if(got.length){ if(!cur.taken){ S.counts.houses++; if(d.kind==='shop')S.counts.shops++; L.market.act('theft'); for(const id of L.SHOP_GOODS[d.trade_]||[])S.mk.x[id]=L.clamp(S.mk.x[id]+.03,-1.5,1.7); } cur.taken++; Sound.play('coin'); say(L.cap(L.listing(got))+'.',3400); } else say(L.pick(['String. A key to nothing.','Letters, tied up. You leave them.','Dust, and a child’s tooth in a twist of paper.','Nothing. Somebody has been here before you, or life has.'],Math.random),2800); } }); }
-  const epochOf=k=>Math.floor((S.day+L.hash('restock',k)%RESTOCK)/RESTOCK);
   function offers(rec){ if(!cur||cur.rec!==rec)return []; const d=cur.d, out=[];
     if(cur.mode==='venue')return Venues.roomOffers(d); if(cur.mode==='own')return Home.offers(d);
     const got=record(d.key)?.got||[];
@@ -82709,17 +82753,16 @@ const Fishing=(()=>{
 })();
 // ---- what is under the ground, and cut into the stones ---------------------------------------
 const Graves=(()=>{
-  const FRESH=11, {M,mat,cyl}=Prop; const mounds=new Map(), earth=mat(0x2a221b);
-  const age=i=>S.graves[i]===undefined?99:S.day-S.graves[i];
-  function holds(i){ const r=L.rng(L.hash(S.seed,'grave',i,S.graves[i]??-1)), out=[]; if(r()<.62)out.push(L.weighted(Object.keys(L.RELICS),r,id=>L.RELICS[id].odds)); if(r()<.7)out.push('o_'+L.weighted(Object.keys(L.ORGANS),r,id=>L.ORGANS[id].odds)); if(r()<.28)out.push('o_teeth'); if(r()<.16)out.push('ring'); return {items:out,coin:r()<.4?Math.round(3+r()*22):0,bad:r()<.13}; }
+  const FRESH=L.finds.FRESH, {M,mat,cyl}=Prop; const mounds=new Map(), earth=mat(0x2a221b);
+  const {graveAge:age,grave:holds}=L.finds;
   function mound(i){ if(mounds.has(i))return; const g=World.graves()[i]; if(!g)return; const m=new THREE.Mesh(new THREE.ConeGeometry(.95,.42,7),earth); m.scale.set(.7,1,1.25); m.position.set(g.x,E.terrainAt(g.x,g.z)+.16,g.z+1.15); m.rotation.y=i; scene.add(m); mounds.set(i,m); }
   function sync(){ for(const g of World.graves()){ const dug=age(g.i)<FRESH; if(dug)mound(g.i); const m=mounds.get(g.i); if(m)m.visible=dug; } }
-  function dig(g,spell){ const open=()=>{ const h=holds(g.i), got=[]; S.graves[g.i]=S.day; S.counts.graves++; mound(g.i); mounds.get(g.i).visible=true;
+  function dig(g,spell){ const open=()=>{ const h=holds(g.i), got=[]; L.finds.dug(g.i); mound(g.i); mounds.get(g.i).visible=true;
       if(h.bad&&!spell){ Sound.play('shout'); if(L.hurt(17,'grave')){ Trouble.death('in a hole you dug yourself'); return; } L.nerve(-16); say('Something in there was not finished. It has your sleeve, and then some of your arm.',5000); }
       if(h.coin){ L.earn(h.coin,'grave'); got.push(L.money(h.coin)); } for(const id of h.items){ if(L.give(id,1))got.push(L.item(id).name); else got.push(L.item(id).name+' (left, too heavy)'); }
       for(const J of L.jobs.wants('grave',{grave:g.i})){ J.have=true; got.push('the ring you were sent for'); }
-      L.taint(5); L.nerve(-8); L.market.act('grave'); const seen=Sense.witnesses(26); for(const n of g.kin)L.like(n,seen.length?-26:-7,'grave'); if(seen.length)say(seen[0].name+' is standing very still, looking at you and the spade.',4200); else say(got.length?g.name+' gives up '+L.listing(got)+'.':g.name+' has nothing. Somebody has been before you.',5200); L.note('You opened the '+g.name+' grave.'); L.save(); };
-    if(spell){ open(); return; } Task.start({label:'Digging',secs:L.graft('thirdhand')?5.5:8,noise:.5,sound:'dig',stay:2,done:open}); }
+      L.taint(6); L.nerve(-11); L.market.act('grave'); const seen=Sense.witnesses(26); for(const n of g.kin)L.like(n,seen.length?-26:-7,'grave'); if(seen.length)say(seen[0].name+' is standing very still, looking at you and the spade.',4200); else say(got.length?g.name+' gives up '+L.listing(got)+'.':g.name+' has nothing. Somebody has been before you.',5200); L.note('You opened the '+g.name+' grave.'); L.save(); };
+    if(spell){ open(); return; } Task.start({label:'Digging',secs:L.graft('thirdhand')?7:11,noise:.5,sound:'dig',stay:2,done:open}); }
   function offers(){ if(P.interior())return []; const c=P.wildSites.graves; if(!c||dist(c.cx,c.cz)>24)return []; const out=[]; const near=World.graves().filter(g=>dist(g.x,g.z)<2.5).sort((a,b)=>dist(a.x,a.z)-dist(b.x,b.z))[0]; if(!near)return out; const g=near;
     for(const J of L.jobs.wants('flowers',{grave:g.i}))out.push({x:g.x,z:g.z,r:2.5,bias:2,label:'lay the foxglove for '+g.name,button:'LAY',act:()=>{ L.jobs.did('flowers',{grave:g.i}); for(const n of g.kin)L.like(n,14,'flowers'); }});
     if(age(g.i)<FRESH)return out; if(L.has('spade')&&!Task.busy())out.push({x:g.x,z:g.z,r:2.5,bias:L.jobs.wants('grave',{grave:g.i}).length?2:-.6,label:'open the grave of '+g.name+(L.graft('gravesight')?' ('+(L.listing(holds(g.i).items.map(id=>L.item(id).name))||'nothing')+')':''),button:'DIG',act:()=>dig(g)}); return out; }
@@ -83002,7 +83045,7 @@ const Desk=(()=>{
     tithe:()=>{ const p=10+L.rank()*14; return noted()+'<p>'+(S.taint<8?'You feel no worse than anyone else in here.':S.taint<30?'Something has got under your nails.':S.taint<60?'The candles nearest you burn lower than the others.':'People move along the bench.')+'</p>'+btn('Leave '+p+' cinders','tithe',String(p),'go',S.coin<p||S.taint<1)+' '+Object.keys(S.sat).filter(id=>['ring','toy','portrait','reliquary','saintfinger'].includes(id)).map(id=>btn('Leave the '+L.item(id).name,'offer',id)).join(' ')+'<p class="dim" style="margin-top:10px">Taint comes from graves, jars and certain drawers. It shows, and people like you less for it.</p>'; },
     deeds:()=>listings(), seat:()=>seatHtml(), graft:()=>grafts(), out:()=>noted()+(Object.keys(S.grafts).length?Object.entries(S.grafts).map(([s,g])=>'<div class="card"><h4>'+L.GRAFTS[g].name+'</h4><small>'+L.SLOTS[s]+'. '+esc(L.GRAFTS[g].bad)+'</small><div class="row2"><span class="dim">Hurts. Nothing is refunded.</span>'+btn('Cut it out ('+Math.round(L.GRAFTS[g].price*.25)+')','ungraft',s,'bad',S.coin<L.GRAFTS[g].price*.25)+'</div></div>').join(''):'<p class="dim">There is nothing in you that was not there when you arrived. Needle seems disappointed.</p>')
   };
-  const priceAt=(id,q)=>{ const it=L.item(q), k=id==='fence'?(it.cat==='loot'?.55:it.cat==='contraband'?.8:.58)*(L.graft('tongue')?1.1:1)*(L.graft('widowhands')?.9:1):id==='assay'?(it.cat==='organ'?.98:.9):.95; return Math.max(1,Math.floor(L.market.value(q)*L.market.fresh(q)*k)); };
+  const priceAt=(id,q)=>{ const it=L.item(q), k=id==='fence'?(it.cat==='loot'?.52:it.cat==='contraband'?.8:.58)*(L.graft('tongue')?1.1:1)*(L.graft('widowhands')?.9:1):id==='assay'?(it.cat==='organ'?.98:.9):.95; return Math.max(1,Math.floor(L.market.value(q)*L.market.fresh(q)*k)); };
   acts.sellhall=(id,q,n)=>{ let made=0,c=0; for(let i=0;i<+n;i++){ const p=priceAt(id,q); if(!L.take(q))break; made+=p; c++; L.market.push(q,-p); } if(c){ L.earn(made,'goods'); S.counts.sold+=c; if(L.item(q).cat==='relic')L.market.act('relic'); if(L.item(q).cat==='organ')L.market.act('organ'); tell('Sold '+c+' for '+L.money(made)+'.'); } redo('coin'); };
   acts.fencebuy=q=>{ if(L.pay(Math.ceil(L.TOOLS[q].price*.9),'goods'))L.give(q,1); redo('spend'); };
   acts.payfine=()=>{ if(L.pay(S.bounty,'fine')){ S.bounty=0; Watchmen.calm(); tell('Stamped, twice.'); } redo('spend'); }; acts.forget=(w,p)=>{ if(L.pay(+p,'bribe')){ S.heat[w]=0; L.taint(.5); tell(w+' has a poor memory.'); } redo('spend'); };
@@ -83035,13 +83078,13 @@ const Desk=(()=>{
   acts.graft=g=>{ if(!able(g))return; const G=L.GRAFTS[g]; L.pay(G.price,'graft'); for(const o in G.organs)L.take(o,G.organs[o]); S.grafts[G.slot]=g; S.flags.graftDay=S.day; L.market.act('graft'); L.taint(2); S.blood=Math.max(12,S.blood-28); L.nerve(-20); L.note('Needle gave you '+G.name+'.'); UI.close(); UI.fade(()=>{ Sound.play('heart'); HUD.title(G.name,G.good,5200); }); L.save(); };
   acts.ungraft=s=>{ const g=S.grafts[s]; if(!g||!L.pay(L.GRAFTS[g].price*.25,'graft'))return; delete S.grafts[s]; S.blood=Math.max(10,S.blood-30); tell('Out it comes. It looks back at you from the tray.'); redo('slip'); };
   // ---- the smaller chair
-  const SEAT=250000;
+  const SEAT=120000;
   function seatHtml(){ if(S.seat)return '<p class="big">You are sitting in it.</p><p>It has been kept polished for you all this time.</p>'; const own=Object.keys(S.deeds).some(k=>World.door(k)?.grand===46000), ok=[['The High Step House, by the castle, in your name',own],['Nothing owed to the Cold Assay',S.debt.amt<=0],['No fine standing',S.bounty<=0],[L.money(SEAT),S.coin>=SEAT]]; return '<p>Beside the throne there is a smaller chair. It has been kept polished, though no one seems to use it. The chamberlain, asked, says that it is for sale. It has always been for sale. Nobody has asked in some time.</p>'+ok.map(([t,y])=>'<p class="'+(y?'up':'dim')+'">'+(y?'✓':'○')+' '+t+'</p>').join('')+btn('Buy the smaller chair','seat','','go',!ok.every(q=>q[1])); }
   acts.seat=()=>{ if(S.seat||!L.pay(SEAT,'seat'))return; S.seat=true; L.note('You bought the smaller chair. You sat down in it on day '+S.day+'.'); L.save(); UI.close(); UI.fade(()=>UI.ending()); };
   // ---- Bones and Bells
   let game=null, stake=5;
-  function diceHtml(){ const g=game; const max=[5,20,60,200,800].filter((v,i)=>i<=1+Math.floor(L.rank()/1.5)); if(!g||g.over){ return (g?'<p class="'+(g.over==='bust'?'down':'up')+'" style="text-align:center;font-size:15px">'+(g.over==='bust'?'Two bells. The pot goes to the house, and the house says thank you.':'Banked at '+g.pot+'. The table pays '+L.money(g.won)+'.')+'</p>'+face(g.last):'')+'<p>Three dice a throw, and as many throws as you dare. Points add up in the pot. One bell doubles the throw. Two bells in one throw and the pot is gone. Bank 17 for your money back, 25 for more, 44 for a good night.</p><p style="text-align:center">'+max.map(v=>btn('Stake '+v,'dstart',String(v),v===stake?'go':'',S.coin<v)).join(' ')+'</p>'; }
-    const pay=Math.floor(g.stake*L.dice.pays(g.pot)); return '<p style="text-align:center">Pot</p><p class="big" style="text-align:center">'+g.pot+'</p>'+face(g.last)+'<p style="text-align:center">'+btn('Throw','droll','','go')+' '+btn('Bank it ('+pay+')','dbank','','',!g.throws)+'</p><p class="dim" style="text-align:center">About one throw in fourteen is two bells.</p>'; }
+  function diceHtml(){ const g=game; const max=[5,20,60,200,800].filter((v,i)=>i<=1+Math.floor(L.rank()/1.5)); if(!g||g.over){ return (g?'<p class="'+(g.over==='bust'?'down':'up')+'" style="text-align:center;font-size:15px">'+(g.over==='bust'?'The third bell. The pot goes to the house, and the house says thank you.':'Banked at '+g.pot+'. The table pays '+L.money(g.won)+'.')+'</p>'+face(g.last):'')+'<p>Three dice a throw, and as many throws as you dare. They add up in the pot, and a throw with a bell in it counts double. But bells stay on the table, and the third one takes the pot. Bank 30 to get most of it back, 42 to win, 58 for a good night, 80 for a story.</p><p style="text-align:center">'+max.map(v=>btn('Stake '+v,'dstart',String(v),v===stake?'go':'',S.coin<v)).join(' ')+'</p>'; }
+    const pay=Math.floor(g.stake*L.dice.pays(g.pot)); return '<p style="text-align:center">Pot</p><p class="big" style="text-align:center">'+g.pot+'</p>'+face(g.last)+'<p style="text-align:center">'+btn('Throw','droll','','go')+' '+btn('Bank it ('+pay+')','dbank','','',!g.throws)+'</p><p style="text-align:center">'+(g.bells?'🔔 '.repeat(g.bells)+(g.bells===1?'One bell down.':'Two bells down. One more ends it.'):'<span class="dim">No bells yet.</span>')+'</p>'; }
   const face=d=>d?'<div class="dice">'+d.map(v=>'<div class="die'+(v===6?' bell':'')+'">'+(v===6?'🔔':v)+'</div>').join('')+'</div>':'<div class="dice"><div class="die">·</div><div class="die">·</div><div class="die">·</div></div>';
   const diceAfter=()=>{};
   acts.dstart=v=>{ stake=+v; if(!L.pay(stake,'dice'))return; game=L.dice.start(stake); S.counts.dice++; redo('spend'); }; acts.droll=()=>{ if(!game||game.over)return; L.dice.roll(game); Sound.play(game.over==='bust'?'slip':'die'); if(game.over)game.won=0; UI.draw(); }; acts.dbank=()=>{ if(!game||game.over||!game.throws)return; game.won=L.dice.bank(game); if(game.won)L.earn(game.won,'dice'); redo('coin'); };
@@ -83095,7 +83138,7 @@ const Desk=(()=>{
     UI.open({id:'over',small:true,locked:true,title:S.over.why==='debt'?'They took it back':'You put it down',sub:'Day '+days,body:()=>'<p>'+(S.over.why==='debt'?'It was only ever lent. Two men in grey gloves, and a very polite clerk, and then the sound of the rain on the north road, going away.':'You leave the ledger on a wall by the river and walk until the bells are behind you.')+'</p><p>'+days+' days. '+L.money(S.earned)+' earned. '+S.kept+' jobs kept, '+S.counts.houses+' rooms gone through, '+S.counts.graves+' graves opened, '+S.deaths+' deaths before this one.</p>'+(left?'<p>There is '+L.money(left)+' in the lining of the coat, for whoever finds it.</p>':'')+btn('Someone else dies on the north road','again','','wide go')+btn('No more lives. Just walk.','nomore','','wide')}); };
   UI.ending=()=>{ Sound.play('rune'); UI.open({id:'end',small:true,title:'The Smaller Chair',sub:'Day '+S.day,body:()=>'<p>It fits.</p><p>From here you can see that the throne beside you is empty, and has been for a long time, and that everybody knows, and that this is the chair where the person sits who knows it too.</p><p>The chamberlain brings you a ledger. It is the city’s. It is in the same hand as yours.</p><p>'+S.day+' days. '+L.money(S.earned)+' earned. '+Object.keys(S.deeds).length+' doors. '+Object.keys(S.hollow).length+' names. '+S.deaths+' deaths.</p><p class="dim">Nothing stops here. The boards are chalked again in the morning.</p>'+btn('Stay a while','close','','go')}); };
   // ---- how a life begins
-  UI.begin=()=>{ acts.beginlife=()=>{ L.newLife(P.seed^Date.now(),0); UI.close(true); Days.start(true); }; UI.open({id:'begin',small:true,title:'A life in Vaneth',sub:'You can go on simply walking. This is for if you would rather stay.',body:()=>'<p>You died on the north road, in the rain. The Cold Assay brought you back, which is a thing it can do, and has sent you the bill, which is a thing it always does: <b class="pay">600 cinders</b>.</p><p>You have fourteen, two loaves and a pair of lock picks. There is work chalked up in every tavern, a market that turns over each night, 1,500 doors with people asleep behind them, fish in the brook, and a graveyard nobody watches as closely as they should. After the last bell, get indoors.</p><p class="dim">I opens your ledger. C crouches. B looks at a door’s deed. Q says a word, once you have one. The rest is E and F, as always.</p>'+btn('Wake up on the table','beginlife','','go')+' '+btn('Keep walking','close')}); };
+  UI.begin=()=>{ acts.beginlife=()=>{ L.newLife(P.seed^Date.now(),0); UI.close(true); Days.start(true); }; UI.open({id:'begin',small:true,title:'A life in Vaneth',sub:'You can go on simply walking. This is for if you would rather stay.',body:()=>'<p>You died on the north road, in the rain. The Cold Assay brought you back, which is a thing it can do, and has sent you the bill, which is a thing it always does: <b class="pay">'+L.BILL+' cinders</b>.</p><p>You have fourteen, two loaves and a pair of lock picks. There is work chalked up in every tavern, a market that turns over each night, 1,500 doors with people asleep behind them, fish in the brook, and a graveyard nobody watches as closely as they should. After the last bell, get indoors.</p><p class="dim">I opens your ledger. C crouches. B looks at a door’s deed. Q says a word, once you have one. The rest is E and F, as always.</p>'+btn('Wake up on the table','beginlife','','go')+' '+btn('Keep walking','close')}); };
 })();
 // ---- joining it all to the city ------------------------------------------------------------------------
 const Days=(()=>{
@@ -83105,7 +83148,7 @@ const Days=(()=>{
   D.skip=()=>{ quiet=P.now()+3; };
   D.bell=(w,t)=>{ if(!on()||t<2)return; if(P.now()<quiet){ S.watch=L.DAY_WATCHES.indexOf(w.id); return; } const was=S.day; L.days.bell(w.id); Graves.sync(); Board.chalk();
     if(S.over){ UI.over(); return; } if(S.day!==was){ HUD.title('Day '+S.day,S.log.find(q=>q.d===S.day)?.m.split('. ')[0].slice(0,70)||''); } if(w.id==='still'&&S.toller!==0)setTimeout(()=>on()&&isStill()&&!P.interior()&&say('Doors are being barred. Somewhere a handbell rings, once, out of time.',5200),5200); };
-  D.start=fresh=>{ document.body.classList.add('life-on'); Graves.sync(); Board.chalk(); if(fresh){ const h=World.halls['The Cold Assay'].rec; Move.to(h.insideX,h.insideZ); E.setWatch('labour'); D.skip(); HUD.title('Day 1','You owe 600 cinders.'); L.save(); setTimeout(()=>say('The clerk is still writing. You are free to go; that is the expensive part. The taverns have work.',7000),2600); }
+  D.start=fresh=>{ document.body.classList.add('life-on'); Graves.sync(); Board.chalk(); if(fresh){ const h=World.halls['The Cold Assay'].rec; Move.to(h.insideX,h.insideZ); E.setWatch('labour'); D.skip(); HUD.title('Day 1','You owe '+L.BILL+' cinders.'); L.save(); setTimeout(()=>say('The clerk is still writing. You are free to go; that is the expensive part. The taverns have work.',7000),2600); }
     else { E.setWatch(L.DAY_WATCHES[S.watch]||'labour'); D.skip(); const h=Home.step(); if(h)Move.to(h[0],h[1]); if(S.over)UI.over(); } };
   return D;
 })();

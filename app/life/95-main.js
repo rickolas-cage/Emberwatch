@@ -6,7 +6,7 @@ const Days=(()=>{
   D.skip=()=>{ quiet=P.now()+3; };
   D.bell=(w,t)=>{ if(!on()||t<2)return; if(P.now()<quiet){ S.watch=L.DAY_WATCHES.indexOf(w.id); return; } const was=S.day; L.days.bell(w.id); Graves.sync(); Board.chalk();
     if(S.over){ UI.over(); return; } if(S.day!==was){ HUD.title('Day '+S.day,S.log.find(q=>q.d===S.day)?.m.split('. ')[0].slice(0,70)||''); } if(w.id==='still'&&S.toller!==0)setTimeout(()=>on()&&isStill()&&!P.interior()&&say('Doors are being barred. Somewhere a handbell rings, once, out of time.',5200),5200); };
-  D.start=fresh=>{ document.body.classList.add('life-on'); Graves.sync(); Board.chalk(); if(fresh){ const h=World.halls['The Cold Assay'].rec; Move.to(h.insideX,h.insideZ); E.setWatch('labour'); D.skip(); HUD.title('Day 1','You owe 600 cinders.'); L.save(); setTimeout(()=>say('The clerk is still writing. You are free to go; that is the expensive part. The taverns have work.',7000),2600); }
+  D.start=fresh=>{ document.body.classList.add('life-on'); Graves.sync(); Board.chalk(); if(fresh){ const h=World.halls['The Cold Assay'].rec; Move.to(h.insideX,h.insideZ); E.setWatch('labour'); D.skip(); HUD.title('Day 1','You owe '+L.BILL+' cinders.'); L.save(); setTimeout(()=>say('The clerk is still writing. You are free to go; that is the expensive part. The taverns have work.',7000),2600); }
     else { E.setWatch(L.DAY_WATCHES[S.watch]||'labour'); D.skip(); const h=Home.step(); if(h)Move.to(h[0],h[1]); if(S.over)UI.over(); } };
   return D;
 })();

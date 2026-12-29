@@ -89,12 +89,14 @@ L.market=(()=>{
   // How much money it takes to move a price. The market takes you more
   // seriously as you do.
   const depth=()=>1100+S.day*30+L.rank()*1000;
-  const push=(id,signed)=>{ const k=L.SCRIP[id]?'s_'+id:key(id); S.mk.x[k]=L.clamp((S.mk.x[k]||0)+signed*.34/(L.SCRIP[id]?depth()*3.2:depth()),-1.6,1.9); };
+  const push=(id,signed)=>{ const k=L.SCRIP[id]?'s_'+id:key(id); if(k.startsWith('c_'))signed*=k==='c_fish'?2.4:1.5;    // fewer people want a fourth pike
+    S.mk.x[k]=L.clamp((S.mk.x[k]||0)+signed*.34/(L.SCRIP[id]?depth()*3.2:depth()),-1.6,1.9); };
   const haggle=buying=>{ let k=1; if(L.graft('tongue'))k*=buying?.9:1.1; if(!buying&&L.graft('widowhands'))k*=.9; return k; };
+  // The Board is chalk: there is nobody at it to talk round.
   // What a counter asks and offers. where: a ward for a shop, 'board' for the
   // market's own. A shop keeps more of it than the board does.
-  function ask(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.ceil(it.price*haggle(true)*(1+L.heat(where)/400))); const k=where==='board'?1.04:1.10*wardK(where,id)*(1+Math.max(0,L.heat(where)-25)/250); return Math.max(1,Math.ceil(value(id)*k*haggle(true))); }
-  function offer(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.floor((it.price||0)*.35)); const k=where==='board'?.96:.87*wardK(where,id)*(1-Math.max(0,L.heat(where)-25)/300); return Math.max(0,Math.floor(value(id)*fresh(id)*k*haggle(false))); }
+  function ask(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.ceil(it.price*haggle(true)*(1+L.heat(where)/400))); const k=where==='board'?1.04:1.10*wardK(where,id)*(1+Math.max(0,L.heat(where)-25)/250); return Math.max(1,Math.ceil(value(id)*k*(where==='board'?1:haggle(true)))); }
+  function offer(id,where){ const it=L.item(id); if(it.cat==='tool')return Math.max(1,Math.floor((it.price||0)*.35)); const k=where==='board'?.96:.87*wardK(where,id)*(1-Math.max(0,L.heat(where)-25)/300); return Math.max(0,Math.floor(value(id)*fresh(id)*k*(where==='board'?1:haggle(false)))); }
   function buy(id,n,where){ let got=0,spent=0; for(let i=0;i<n;i++){ const p=ask(id,where); if(p>S.coin||L.room(id)<1)break; if(!L.pay(p,'goods'))break; L.give(id,1); got++; spent+=p; if(L.item(id).cat!=='tool')push(id,p); } return {got,spent}; }
   function sell(id,n,where,cap=Infinity){ let sold=0,made=0; for(let i=0;i<n;i++){ if(!L.has(id))break; const p=offer(id,where); if(made+p>cap)break; L.take(id); sold++; made+=p; push(id,-p); } if(made)L.earn(made,'goods'); S.counts.sold+=sold; return {sold,made}; }
   function buyScrip(id,n){ let got=0,spent=0; for(let i=0;i<n;i++){ const p=Math.ceil(scrip(id)*1.02); if(!L.pay(p,'scrip'))break; got++; spent+=p; push(id,p); } if(got){ S.cost[id]=((S.cost[id]||0)*(S.scrip[id]||0)+spent)/((S.scrip[id]||0)+got); S.scrip[id]=(S.scrip[id]||0)+got; } return {got,spent}; }

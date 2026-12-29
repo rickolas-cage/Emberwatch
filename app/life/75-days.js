@@ -31,7 +31,7 @@ L.days=(()=>{
     let guard=0; do{ const id=L.DAY_WATCHES[(S.watch+1)%4]; bell(id,true); }while(S.watch!==0&&++guard<5);
   }
   function die(why){
-    S.deaths++; const bill=L.debt.deathBill(); if(S.debt.amt<1)S.debt.due=S.day+L.debt.EVERY; S.debt.amt+=bill; L.market.act('death');
+    S.deaths++; const bill=L.debt.deathBill(); L.debt.owe(bill); L.market.act('death');
     const lost=[]; for(const id of L.hotHeld()){ if(L.graft('gullet')&&L.item(id).cat!=='organ')continue; lost.push(L.item(id).name); delete S.sat[id]; delete S.age[id]; }
     const drop=Math.round(S.coin*.35); S.coin-=drop; S.blood=Math.max(30,L.bloodMax()*.6); S.nerve=35; S.belly=Math.max(35,S.belly); S.awake=0;
     L.note('You died'+(why?' '+why:'')+'. The Assay brought you back and wrote '+L.money(bill)+' on your page.'+(drop?' Your purse is lighter by '+L.money(drop)+'.':'')); return {bill,drop,lost};

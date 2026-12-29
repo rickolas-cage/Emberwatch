@@ -4,12 +4,13 @@
 L.property=(()=>{
   const MODES={let:'let to a household',live:'your own',front:'run as an honest shop',thumb:'run with a thumb on the scale',fence:'run as a front',empty:'standing empty'};
   const door=k=>W.door(k);
+  const LEVY=.05;
   const owned=k=>!!S.deeds[k];
   const base=k=>{ const d=door(k); if(!d)return 0; const w=L.wardOf(d.ward).wealth, size=L.clamp((d.w*d.d)/42,.5,1.9);
     let v=360*Math.pow(w,2.5)*size; if(d.kind==='shop')v=v*2.6+1500*w; if(d.kind==='home')v*=1.35; if(d.trade)v*=1.25; if(d.grand)v=d.grand; return Math.max(70,v); };
   const value=k=>{ const d=door(k); if(!d)return 0; const up=S.deeds[k]?.up||{}; let extra=0; for(const u in up)extra+=(UPGRADES[u]?.price||0)*(up[u]===true?1:up[u])*.5; return Math.round(base(k)*Math.exp(S.mk.ward[d.ward]||0)*(1-.35*(1-(S.deeds[k]?.cond??1)))+extra); };
   const ask=k=>Math.round(value(k)*(people(k)?1.12:1)*(L.graft('tongue')?.95:1)*(1-Math.min(.12,.01*wardCount(door(k).ward))));
-  const wardCount=w=>Object.keys(S.deeds).filter(k=>door(k)?.ward===w).length;
+  const wardCount=w=>{ let n=0; for(const k in S.deeds)if(door(k)?.ward===w)n++; return n; };
   const name=k=>{ const d=door(k); return d?(d.called||d.name)+' in '+d.ward:'a door'; };
   const people=k=>{ const d=door(k); return d.kind==='shop'?0:Math.max(0,W.householdSize?W.householdSize(k):2); };
   const UPGRADES={
@@ -60,6 +61,9 @@ L.property=(()=>{
       // somebody else knows about locks too
       if((D.mode==='live'||D.mode==='empty')&&Object.keys(D.stash).length&&!S.mateGuards&&r()<(D.up.lock?.006:.035)*(1.6-Math.min(1,L.wardOf(d.ward).watch))){ const ids=Object.keys(D.stash), id=L.pick(ids,r), n=Math.max(1,Math.ceil(D.stash[id]*.6)); D.stash[id]-=n; if(D.stash[id]<=0)delete D.stash[id]; L.note('Someone has been in '+name(k)+'. They took '+(n>1?n+' × ':'')+L.item(id).name+' and washed a cup.'); }
     }
+    // Every seventh morning the Great Hall wants its share of what you own. What
+    // you cannot pay the Assay pays for you, which is how it gets its customers.
+    if(S.day%7===0){ let v=0; for(const k of Object.keys(S.deeds))v+=value(k); const levy=Math.round(v*LEVY); if(levy>=5){ const had=Math.min(S.coin,levy); L.pay(had,'levy'); const short=levy-had; if(short>0){ L.debt.owe(short); L.note('The Great Hall’s levy on your doors was '+L.money(levy)+'. You were '+L.coin(short)+' short. The Cold Assay has kindly covered it.'); } else L.note('The Great Hall took its levy on your doors: '+L.money(levy)+'.'); } }
     const total=Math.round(rents+shops); if(total>0){ L.earn(total,'property'); L.note((rents?'Rents '+L.money(rents):'')+(rents&&shops?', ':'')+(shops?(rents?'takings ':'Takings ')+L.money(shops):'')+'.'); }
     return {rents,shops,count};
   }
@@ -72,5 +76,5 @@ L.property=(()=>{
   function harvest(k){ const D=S.deeds[k]; let n=0; const keep=[]; for(const p of D.pots){ if(S.day-p.day>=3)n+=5+Math.floor(L.unit(S.seed,k,p.day,n)*4); else keep.push(p); } D.pots=keep; if(n){ D.drying=D.drying||[]; D.drying.push({day:S.day,n}); S.counts.leaf+=n; } return n; }
   function dried(k){ const D=S.deeds[k]; let n=0; D.drying=(D.drying||[]).filter(q=>{ if(S.day>q.day){ n+=q.n; return false; } return true; }); if(n)D.stash.emberleaf=(D.stash.emberleaf||0)+n; return n; }
   function press(k){ const D=S.deeds[k], n=Math.floor((D.stash.emberleaf||0)/3); if(!D.up.press||!n)return 0; D.stash.emberleaf-=n*3; if(!D.stash.emberleaf)delete D.stash.emberleaf; D.stash.rosin=(D.stash.rosin||0)+n; return n; }
-  return {MODES,UPGRADES,owned,base,value,ask,name,people,rentOf,takings,buy,sell,lose,evict,setRent,upgrade,room,held,put,get,morning,repair,repairCost,plant,ripe,harvest,dried,press,wardCount};
+  return {LEVY,MODES,UPGRADES,owned,base,value,ask,name,people,rentOf,takings,buy,sell,lose,evict,setRent,upgrade,room,held,put,get,morning,repair,repairCost,plant,ripe,harvest,dried,press,wardCount};
 })();

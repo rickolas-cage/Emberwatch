@@ -18,7 +18,7 @@ L.jobs=(()=>{
   const near=(list,x,z,lo,hi,r)=>{ const ok=list.filter(d=>{ const q=Math.hypot(d.x-x,d.z-z); return q>=lo&&q<=hi; }); return ok.length?L.pick(ok,r):L.pick(list,r); };
   function make(board,i,day=S.day){
     const B=BOARDS[board], r=L.rng(L.hash(S.seed,'job',board,day,i)), at=W.hall(B.hall)||{x:0,z:0,ward:'Old Vaneth'};
-    const rank=L.rank(), lift=1+rank*.32+Math.min(S.kept,40)*.012, kind=L.pick(B.kinds,r);
+    const rank=L.rank(), lift=1+rank*.26+Math.min(S.kept,40)*.008, kind=L.pick(B.kinds,r);
     const J={id:board+day+'-'+i,board,kind,day,due:0,pay:0,rep:4,ward:null};
     const houses=W.houses(), folk=W.folk().filter(f=>!S.hollow[f.name]), shops=W.shops();
     const far=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

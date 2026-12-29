@@ -94,12 +94,12 @@ L.FISH={
   fallsalmon:{name:'falls salmon',    base:26, wt:3,  water:['falls'],odds:20,fight:1.6},
   bellfish:  {name:'bellfish',        base:41, wt:2,  water:['well','mere'],odds:6,fight:1.3,watch:['still']},
   drownedcrown:{name:'crowned bream', base:52, wt:3,  water:['mere','pond'],odds:4,fight:1.8},
-  whiteblind:{name:'white blindfish', base:66, wt:1,  water:['well'],odds:7,fight:1.4},
+  whiteblind:{name:'white blindfish', base:52, wt:1,  water:['well'],odds:4,fight:1.4},
   moonsturgeon:{name:'moon sturgeon', base:120,wt:6,  water:['falls','mere'],odds:2.4,fight:2.5,watch:['still','ember']},
   wellmother:{name:'the Well Mother', base:640,wt:8,  water:['well'],odds:.35,fight:3.3,watch:['still'],one:true},
   // and what is not a fish
   boot:      {name:'drowned boot',    base:1,  wt:1,  water:['pond','brook','well','mere'],odds:10,fight:.3,junk:true},
-  purse:     {name:'wet purse',       base:19, wt:.5, water:['well','mere'],odds:4,fight:.3,junk:true},
+  purse:     {name:'wet purse',       base:19, wt:.5, water:['well','mere'],odds:3,fight:.3,junk:true},
   hand:      {name:'somebody’s hand', base:22, wt:1,  water:['mere','falls'],odds:2,fight:.3,junk:true,organ:'hand'}
 };
 L.WATERS={pond:'Foxglove Pond',brook:'the brook',falls:'the Veilscar pools',mere:'the Rain Oath mere',well:'the market well'};
