@@ -5356,6 +5356,224 @@ function aRoof(w,d,rh,x,y,z,k,ry=0,gable=false,over=.45){
 }
 function aCone(r,h,s,x,y,z,k,ry=0){ const g=new THREE.ConeGeometry(r,h,s); if(UV_TILED_KEYS.has(k))tileRadialUV(g,r*.5,h); if(ry)g.rotateY(ry); g.translate(x,y,z); collect(k,g); }
 function aCyl(rt,rb,h,s,x,y,z,k,ry=0){ const g=new THREE.CylinderGeometry(rt,rb,h,s); if(UV_TILED_KEYS.has(k)&&k!=='cobble')tileRadialUV(g,(rt+rb)*.5,h); if(ry)g.rotateY(ry); g.translate(x,y,z);if(k==='cobble')tileFlatUV(g,6); collect(k,g); }
+// ---------- small made things (r196) ----------
+// Barrels, crates, stools, beds, hearths and lanterns were each two or three
+// bare boxes: a barrel was a plain drum, a stool a six-sided post, a fire one
+// long glowing slab. kitAt gives the builders a small bench to work at. It has
+// boxes that can lean and taper, and turned shapes that can bulge, lump and
+// square off. A piece lands in the same material batches as everything else,
+// so it costs triangles and no draw calls. Nothing here draws on the world's
+// seeded stream; what varies is hashed from the place.
+const KIT_TILE={wood:1.6,stone:2.6,brick:2.3,cloth:1.5,dark:2,roof:2.6,slate:2.6,dirt:40,wall:3,wall2:3};
+const kitHash=(a,b)=>{ const s=Math.sin(a*127.1+b*311.7)*43758.5453; return s-Math.floor(s); };
+// Fire and lamplight, painted once: on the left a flame from its root to its
+// tip, on the right a lantern's pane with the flame behind it. Flat amber
+// blocks burned to white bricks; this keeps its reds.
+{ const S=64, c=document.createElement('canvas'); c.width=c.height=S; const g=c.getContext('2d');
+  const mix=(a,b,t)=>a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+  const FLAME=[[0,[255,120,28]],[.16,[255,196,84]],[.4,[255,142,34]],[.72,[214,62,12]],[1,[92,16,6]]];
+  const flame=v=>{ let k=0; while(k<FLAME.length-2&&FLAME[k+1][0]<v)k++; const [a,p]=FLAME[k],[b,q]=FLAME[k+1]; return mix(p,q,Math.min(1,(v-a)/(b-a))); };
+  for(let y=0;y<S;y+=2)for(let x=0;x<S/2;x+=2){ const v=1-y/S, n=(kitHash(x,y)-.5)*.16; g.fillStyle='rgb('+flame(Math.min(1,Math.max(0,v+n)))+')'; g.fillRect(x,y,2,2); }
+  for(let y=0;y<S;y+=2)for(let x=0;x<S/2;x+=2){ const u=(x+1)/(S/2)*2-1, v=1-(y+1)/S;
+    const glow=Math.max(0,1-Math.hypot(u*.95,(v-.42)*1.7)), body=Math.abs(u)<.34*Math.sin(Math.PI*Math.min(1,Math.max(0,(v-.12)/.62)))**.8;
+    let p=mix([120,46,10],[255,150,44],Math.pow(glow,1.1)); if(body&&v>.12&&v<.74)p=mix([255,232,150],[255,176,60],(v-.12)/.62);
+    if(Math.abs(u)>.9||v<.05||v>.95)p=[34,18,10]; g.fillStyle='rgb('+p+')'; g.fillRect(S/2+x,y,2,2); }
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.magFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.minFilter=THREE.LinearFilter;
+  MATS.fire=new THREE.MeshStandardMaterial({color:0x30241c,map:tex,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:1.15*LAMP_GLOW,roughness:1,metalness:0}); }
+const KIT_FIRE_GLOW=MATS.fire.emissiveIntensity;
+function kitAt(x,y,z,ry=0){
+  const parts={}, co=Math.cos(ry), si=Math.sin(ry); let serial=0;
+  const part=k=>parts[k]||(parts[k]={pos:[],nor:[],uv:[],idx:[]});
+  const turn=(p,r)=>{ if(!r)return p; let [a,b,c]=p; const [rx,qy,rz]=r;
+    if(rz){ const s=Math.sin(rz),t=Math.cos(rz); [a,b]=[a*t-b*s,a*s+b*t]; }
+    if(rx){ const s=Math.sin(rx),t=Math.cos(rx); [b,c]=[b*t-c*s,b*s+c*t]; }
+    if(qy){ const s=Math.sin(qy),t=Math.cos(qy); [a,c]=[a*t+c*s,-a*s+c*t]; } return [a,b,c]; };
+  const world=p=>[x+p[0]*co+p[2]*si,y+p[1],z-p[0]*si+p[2]*co];
+  const put=(m,p,n,u,v)=>{ const w=world(p); m.pos.push(w[0],w[1],w[2]); m.nor.push(n[0]*co+n[2]*si,n[1],-n[0]*si+n[2]*co); m.uv.push(u,v); return m.pos.length/3-1; };
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], less=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+  const unit=v=>{ const l=Math.hypot(v[0],v[1],v[2])||1; return [v[0]/l,v[1]/l,v[2]/l]; };
+  const kit={
+    // a box, its middle at (lx,ly,lz). o.r leans it, o.top narrows its top,
+    // o.pane lays a lantern's pane on each side. The grain runs its long way.
+    box(k,w,h,d,lx,ly,lz,o={}){
+      const m=part(k), t=KIT_TILE[k]||2, [tx,tz]=o.top||[1,1], id=serial++, hs=kitHash(x*3+id,z*3-id);
+      const u0=k==='wood'?Math.floor(hs*8)*15/128+.01:hs, v0=kitHash(id+z,x-id), long=w>=h&&w>=d?0:h>=d?1:2, size=[w,h,d];
+      const at=(i,j,l)=>{ const s=j>0?[tx,tz]:[1,1], p=turn([i*w/2*s[0],j*h/2,l*d/2*s[1]],o.r); return [p[0]+lx,p[1]+ly,p[2]+lz]; };
+      // each face: its four corners from bottom left, and the axes across and up it
+      const F=[[[1,-1,1],[1,-1,-1],[1,1,-1],[1,1,1],2,1],[[-1,-1,-1],[-1,-1,1],[-1,1,1],[-1,1,-1],2,1],[[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1],0,2],[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],0,2],[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],0,1],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1],0,1]];
+      F.forEach((f,fi)=>{ if(o.skip&&o.skip.includes(fi))return; const q=[0,1,2,3].map(i=>at(...f[i])), n=unit(cross(less(q[1],q[0]),less(q[3],q[0])));
+        const su=size[f[4]]/t, sv=size[f[5]]/t, across=k==='wood'&&f[4]===long;
+        const uv=o.pane?(fi===2||fi===3?[[.53,.02],[.55,.02],[.55,.03],[.53,.03]]:[[.505,0],[.995,0],[.995,1],[.505,1]]):across?[[u0,v0],[u0,v0+su],[u0+sv,v0+su],[u0+sv,v0]]:[[u0,v0],[u0+su,v0],[u0+su,v0+sv],[u0,v0+sv]];
+        const b=q.map((p,i)=>put(m,p,n,uv[i][0],uv[i][1])); m.idx.push(b[0],b[1],b[2],b[0],b[2],b[3]); });
+      return kit; },
+    // a turned shape: rings of [radius, height, off x, off z] from the bottom
+    // up. o.sq scales it across and through, o.box squares it off (4 or more),
+    // o.lump(angle, height) swells it, o.arc turns part of the way round.
+    turned(k,rings,seg,lx,ly,lz,o={}){
+      const m=part(k), t=KIT_TILE[k]||2, [sx,sz]=o.sq||[1,1], [a0,a1]=o.arc||[0,Math.PI*2], id=serial++, whole=!o.arc;
+      const rm=Math.max(...rings.map(r=>r[0])), rep=o.rep||Math.max(1,Math.round(rm*(a1-a0)/t)), v0=kitHash(id+z,x-id);
+      const grid=rings.map(([r,h,ox=0,oz=0])=>{ const row=[]; for(let i=0;i<=seg;i++){ const a=a0+(a1-a0)*i/seg+(o.phase||0), c=Math.cos(a), s=Math.sin(a);
+        let q=r*(o.lump?o.lump(a,h):1); if(o.box)q/=Math.pow(Math.pow(Math.abs(c),o.box)+Math.pow(Math.abs(s),o.box),1/o.box);
+        const p=turn([s*q*sx+ox,h,c*q*sz+oz],o.r); row.push([p[0]+lx,p[1]+ly,p[2]+lz]); } return row; });
+      const len=[0]; for(let j=1;j<rings.length;j++)len.push(len[j-1]+Math.hypot(rings[j][0]-rings[j-1][0],rings[j][1]-rings[j-1][1]));
+      const bands=[]; for(let j=0;j<rings.length-1;j++){ const wide=rings[j][0]>rings[j+1][0]?grid[j]:grid[j+1], row=[];
+        for(let i=0;i<=seg;i++){ const p=whole?wide[(i+seg-1)%seg]:wide[Math.max(0,i-1)], q=whole?wide[(i+1)%seg]:wide[Math.min(seg,i+1)]; row.push(unit(cross(less(q,p),less(grid[j+1][i],grid[j][i])))); } bands.push(row); }
+      const soft=(a,b)=>b&&a[0]*b[0]+a[1]*b[1]+a[2]*b[2]>.55?unit([a[0]+b[0],a[1]+b[1],a[2]+b[2]]):a;
+      for(let j=0;j<rings.length-1;j++){ const lo=[],hi=[]; for(let i=0;i<=seg;i++){ const n=bands[j][i], u=o.uv?0:i/seg*rep;
+          const uvl=o.uv?o.uv(i/seg,rings[j][1]):[u,v0+len[j]/t], uvh=o.uv?o.uv(i/seg,rings[j+1][1]):[u,v0+len[j+1]/t];
+          lo.push(put(m,grid[j][i],o.facet?n:soft(n,bands[j-1]&&bands[j-1][i]),uvl[0],uvl[1])); hi.push(put(m,grid[j+1][i],o.facet?n:soft(n,bands[j+1]&&bands[j+1][i]),uvh[0],uvh[1])); }
+        for(let i=0;i<seg;i++){ if(rings[j][0]>0)m.idx.push(lo[i],lo[i+1],hi[i+1]); if(rings[j+1][0]>0)m.idx.push(lo[i],hi[i+1],hi[i]); } }
+      return kit; },
+    // something soft and square: a mattress, a pillow, a sack on its side
+    pad(k,w,h,d,lx,ly,lz,o={}){ const e=Math.min(h*.5,.09);
+      return kit.turned(k,[[0,-h/2],[.5-e,-h/2],[.5,-h/2+e*.8],[.5,h/2-e],[.5-e*.8,h/2-e*.25],[.3,h/2],[0,h/2+(o.puff||0)]],o.seg||16,lx,ly,lz,{...o,sq:[w,d],box:o.square||7}); },
+    flame(lx,ly,lz,w,h,lean=0,tilt=0){ return kit.turned('fire',[[w*.55,0],[w,h*.22,lean*.1,tilt*.1],[w*.72,h*.52,lean*.4,tilt*.4],[w*.3,h*.8,lean*.75,tilt*.75],[0,h,lean,tilt]],5,lx,ly,lz,{uv:(u,v)=>[.05+.4*Math.abs(u*2-1),Math.min(.98,v/h)]}); },
+    // a fire laid on the hearth or in a bowl: ash, billets, coals and flames
+    fire(lx,ly,lz,s=1,o={}){ const r=.34*s, wide=o.wide||1;
+      kit.turned('dark',[[r*1.1,0],[r*.85,.05*s],[0,.075*s]],8,lx,ly,lz,{sq:[wide,1]});
+      const h=i=>kitHash(x*7+i*3.1,z*5-i);
+      for(let i=0;i<7;i++){ const a=i/7*Math.PI*2+h(i), q=r*(.35+.5*h(i+9)), b=(.045+.035*h(i+20))*s;
+        kit.turned('fire',[[b*.8,0],[b,b*.5],[0,b*1.1]],5,lx+Math.sin(a)*q*wide,ly+.035*s,lz+Math.cos(a)*q,{uv:()=>[.25,.05+.3*h(i+5)]}); }
+      for(const [px,pz,turnY,up,l] of[[-.1,.05,.35,.12,.62],[.1,-.03,-.5,.13,.58],[.0,.1,1.4,.21,.46]])kit.box('wood',l*s*Math.min(1.5,wide),.085*s,.085*s,lx+px*s,ly+up*s,lz+pz*s,{r:[0,turnY,(px||.08)*.9]});
+      for(let i=0;i<6;i++){ const a=i*2.4+h(3)*6, q=i?r*.5*h(i+30):0; kit.flame(lx+Math.sin(a)*q*wide,ly+.07*s,lz+Math.cos(a)*q,(.075+.04*h(i+40))*s,(i?.26+.24*h(i+50):.56)*s,(h(i+60)-.5)*.2*s,(h(i+70)-.5)*.14*s); }
+      return kit; },
+    // a lantern, its foot at (lx,ly,lz): a plate, a pane each side between four
+    // bars, a cap with a vent, and a ring to carry it by
+    lantern(lx,ly,lz,s=.3,k='amber',o={}){ const g=k==='amber'?'fire':k, h=s*1.2, p=s*.44;
+      kit.box('dark',s*1.12,s*.12,s*1.12,lx,ly+s*.06,lz,{r:o.r,top:[.9,.9]}); kit.box(g,s*.8,h,s*.8,lx,ly+s*.12+h/2,lz,{r:o.r,pane:g==='fire',skip:[2,3]});
+      for(const i of[-1,1])for(const j of[-1,1]){ const q=turn([i*p,0,j*p],o.r); kit.box('dark',s*.11,h,s*.11,lx+q[0],ly+s*.12+h/2,lz+q[2],{r:o.r,skip:[2,3]}); }
+      kit.turned('dark',[[s*.86,0],[s*.86,s*.07],[s*.42,s*.36],[s*.2,s*.46],[s*.2,s*.58],[0,s*.66]],4,lx,ly+s*.12+h,lz,{phase:Math.PI/4+(o.r?o.r[1]:0),facet:true});
+      if(o.ring!==false)kit.box('dark',s*.3,s*.06,s*.06,lx,ly+h+s*.95,lz).box('dark',s*.05,s*.22,s*.05,lx-s*.13,ly+h+s*.84,lz).box('dark',s*.05,s*.22,s*.05,lx+s*.13,ly+h+s*.84,lz);
+      return kit; },
+    done(){ for(const k in parts){ const m=parts[k]; if(!m.idx.length)continue; const g=new THREE.BufferGeometry();
+        g.setAttribute('position',new THREE.Float32BufferAttribute(m.pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(m.nor,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(m.uv,2)); g.setIndex(m.idx); collect(k,g); } }
+  };
+  return kit;
+}
+// A coopered barrel: staves swelling to the middle, four hoops, and a head set
+// down inside the rim. `open` leaves it full of water to the brim.
+function kitBarrel(x,y,z,r,h,open=false){
+  const b=kitAt(x,y,z), q=v=>r*(.83+.17*Math.sin(Math.PI*v)), seg=12;
+  b.turned('wood',[[q(0),0],[q(.25),h*.25],[q(.5),h*.5],[q(.75),h*.75],[q(1),h],[q(1)-r*.1,h],[q(1)-r*.12,h-.05],[0,h-.05]],seg,0,0,0,{rep:Math.max(1,Math.round(r*4.4)),phase:kitHash(x,z)*6});
+  for(const v of[.07,.3,.7,.93])b.turned('dark',[[q(v-.025)+.012,h*v-.024],[q(v+.025)+.012,h*v+.024]],seg,0,0,0,{phase:kitHash(x,z)*6});
+  if(open)b.turned('slate',[[r*.72,0],[0,.004]],seg,0,h-.09,0); b.done();
+}
+// A crate: planked sides held in a frame of battens, with a brace across each.
+function kitCrate(x,y,z,s,ry,o={}){
+  const b=kitAt(x,y,z,ry), t=s*.1, q=s/2-t/2, h=o.h||s;
+  b.box('wood',s-t*.9,h-t*.6,s-t*.9,0,h/2,0,{skip:[3]});
+  for(const i of[-1,1])for(const j of[-1,1])b.box('wood',t,h,t,i*q,h/2,j*q,{skip:[3]});
+  for(const v of[t/2,h-t/2])for(const i of[-1,1])b.box('wood',s-t*2,t,t*.8,0,v,i*q,{skip:[0,1]}).box('wood',t*.8,t,s-t*2,i*q,v,0,{skip:[4,5]});
+  const lean=Math.atan2(h-t*2,s-t*2), l=Math.hypot(h-t*2,s-t*2);
+  for(const i of[-1,1])b.box('wood',l,t*.85,t*.5,0,h/2,i*(q+t*.05),{r:[0,0,i*lean],skip:[0,1]}).box('wood',t*.5,t*.85,l,i*(q+t*.05),h/2,0,{r:[i*lean,0,0],skip:[4,5]});
+  b.done();
+}
+// A filled sack, slumped on its own weight and tied at the neck.
+function kitSack(x,y,z,r,h,key='cloth',o={}){
+  const b=kitAt(x,y,z,o.ry||0), s=kitHash(x,z)*6, lump=(a,v)=>1+.07*Math.sin(a*2+s+v*3)+.05*Math.sin(a*3-s*2+v*9);
+  b.turned(key,[[r*.86,0],[r*1.02,h*.1],[r,h*.32],[r*.86,h*.56],[r*.56,h*.76],[r*.24,h*.86],[r*.2,h*.89],[r*.38,h*.98],[r*.3,h],[0,h*.95]],10,0,0,0,{lump,r:o.r});
+  if(!o.r)b.turned('dark',[[r*.25,h*.85],[r*.26,h*.875],[r*.23,h*.9]],8,0,0,0); b.done();
+}
+// Three splayed legs, a rail between them, and a dished round seat.
+function kitStool(x,y,z,h=.52,r=.24){
+  const b=kitAt(x,y,z,kitHash(x,z)*6);
+  for(let i=0;i<3;i++){ const a=i/3*Math.PI*2; b.turned('wood',[[.024,0,Math.sin(a)*r*.98,Math.cos(a)*r*.98],[.031,h*.5,Math.sin(a)*r*.78,Math.cos(a)*r*.78],[.026,h-.04,Math.sin(a)*r*.56,Math.cos(a)*r*.56]],5,0,0,0);
+    const c=a+Math.PI/3, q=r*.41; b.box('wood',r*1.42,.032,.026,Math.sin(c)*q,h*.36,Math.cos(c)*q,{r:[0,c,0],skip:[0,1]}); }
+  b.turned('wood',[[0,h-.06],[r*.9,h-.055],[r,h-.03],[r*.98,h-.006],[r*.86,h],[0,h-.014]],10,0,0,0); b.done();
+}
+// A plank on two pairs of splayed legs, with a stretcher. `back` gives it a
+// slatted back along its far side.
+function kitBench(x,y,z,len,ry,o={}){
+  const b=kitAt(x,y,z,ry), h=o.h||.5, d=o.d||.38, e=len/2-.18;
+  for(const j of[-1,1])b.box('wood',len,.055,d*.485,0,h-.028,j*d*.255);
+  for(const s of[-1,1]){ b.box('wood',.09,.05,d*.86,s*e,h-.08,0); for(const j of[-1,1])b.box('wood',.06,h-.07,.06,s*(e+.03),(h-.07)/2,j*d*.4,{r:[-j*.13,0,-s*.07]}); }
+  b.box('wood',e*2,.045,.05,0,h*.42,0,{skip:[0,1]});
+  if(o.back){ for(const s of[-1,1])b.box('wood',.06,h+.42,.05,s*(e+.03),(h+.42)/2+.04,-d*.5,{r:[-.08,0,0]}); for(const v of[.2,.36])b.box('wood',len-.1,.1,.035,0,h+v,-d*.5-v*.08,{r:[-.08,0,0]}); }
+  b.done();
+}
+// A table: planks with a board across each end, a rail beneath and tapered
+// legs. The top's face is at `h`.
+function kitTable(x,y,z,w,d,ry=0,o={}){
+  const b=kitAt(x,y,z,ry), h=o.h||.91, key=o.key||'wood', t=o.thick||.075, along=w>=d, L=along?w:d, W=along?d:w, n=Math.max(2,Math.round(W/.32)), R=along?0:Math.PI/2;
+  const put=(k,a,v,c,lx,ly,lz,q={})=>{ const p=along?[lx,lz]:[lz,-lx]; b.box(k,a,v,c,p[0],ly,p[1],{...q,r:[0,R,0]}); };
+  for(let i=0;i<n;i++)put(key,L-.24,t,W/n-.012,0,h-t/2-(i%2)*.004,(i+.5-n/2)*W/n);
+  for(const s of[-1,1]){ put(key,.115,t+.012,W,s*(L/2-.0575),h-t/2,0);
+    for(const j of[-1,1]){ const p=along?[s*(L/2-.17),j*(W/2-.13)]:[j*(W/2-.13),-s*(L/2-.17)]; b.turned('wood',[[.052,0],[.055,.05],[.05,.09],[.066,h*.45],[.06,h*.62],[.074,h*.66],[.074,h-t]],4,p[0],0,p[1],{phase:Math.PI/4,facet:true}); }
+    put('wood',.045,.11,W-.32,s*(L/2-.17),h-t-.055,0,{skip:[0,1]}); }
+  for(const j of[-1,1])put('wood',L-.4,.11,.04,0,h-t-.055,j*(W/2-.13),{skip:[0,1]});
+  put('wood',L-.36,.05,.07,0,.2,0,{skip:[0,1]}); for(const s of[-1,1])put('wood',.06,.05,W-.3,s*(L/2-.17),.2,0);
+  b.done();
+}
+// A chest: planked body on feet, iron straps, a lid with a round back, a hasp.
+function kitChest(x,y,z,w,d,h,ry){
+  const b=kitAt(x,y,z,ry), body=h*.58, r=d/2;
+  b.box('wood',w,body-.05,d,0,.05+(body-.05)/2,0,{top:[1.02,1.03]});
+  for(const i of[-1,1])for(const j of[-1,1])b.box('dark',.09,.07,.09,i*(w/2-.06),.035,j*(d/2-.06));
+  const lid=[[0,0],[1,0]], rise=(h-body)/r; for(const g of[0,.008]){ const k=g?'dark':'wood', sp=g?[[-.34*w,.05],[.34*w,.05]]:[[0,w*1.03]];
+    for(const [cx,l] of sp)b.turned(k,[[0,-l/2],[r*1.03+g,-l/2],[r*1.03+g,l/2],[0,l/2]],10,cx,body,0,{arc:[0,Math.PI],r:[0,0,Math.PI/2],sq:[rise,1]}); }
+  for(const s of[-1,1])b.box('dark',.05,body-.04,d*1.045,s*.34*w,.05+(body-.05)/2,0,{skip:[2,3]});
+  b.box('dark',w*1.035,.035,d*1.05,0,body-.01,0); b.box('dark',.15,.17,.03,0,body-.03,d*.53); b.box('stone',.05,.07,.02,0,body-.05,d*.55); b.done();
+}
+// A bed: four posts, a boarded head and foot, a mattress, a pillow, and a
+// blanket hanging over the sides with the sheet turned down over it. The head
+// is at -z; the blanket's top stands at `top`.
+function kitBed(x,y,z,w,l,ry,top=.52){
+  const b=kitAt(x,y,z,ry), m=top-.19;
+  for(const s of[-1,1]){ b.box('wood',.09,1.02,.09,s*(w/2-.045),.51,-l/2+.045).box('wood',.09,.66,.09,s*(w/2-.045),.33,l/2-.045);
+    b.turned('wood',[[.035,0],[.06,.04],[.045,.09],[0,.11]],6,s*(w/2-.045),1.02,-l/2+.045).turned('wood',[[.035,0],[.055,.04],[0,.09]],6,s*(w/2-.045),.66,l/2-.045);
+    b.box('wood',.05,.2,l-.16,s*(w/2-.045),.27,0); }
+  for(let i=0;i<4;i++)b.box('wood',(w-.18)/4-.01,.62+(i===1||i===2?.1:0),.04,(i-1.5)*(w-.18)/4,.58,-l/2+.045);
+  b.box('wood',w-.16,.34,.04,0,.42,l/2-.045);
+  b.pad('wall2',w-.13,.2,l-.17,0,m,0,{square:9});
+  b.pad('wall2',w*.62,.15,.36,0,top+.02,-l/2+.3,{square:3.2,puff:.03,seg:12});
+  b.pad('cloth',w-.05,.24,l*.68,0,top-.125,l*.125,{square:9,puff:.02}); b.pad('wall2',w-.035,.21,.17,0,top-.1,-l*.2,{square:8,seg:14});
+  b.done();
+}
+// A hearth in dressed stone: a floor, two piers with a stone lintel, a wooden
+// mantel and a breast drawn in above it, dark inside, with a fire on irons.
+// The back is at -z; the front faces +z.
+function kitHearth(x,y,z,w,d,h,ry,o={}){
+  const b=kitAt(x,y,z,ry), pier=w*.2, mouth=Math.min(h*.56,1.15), back=-d/2, key=o.key||'stone';
+  b.box('stone',w+.1,.1,d+.12,0,.05,.05);
+  for(const s of[-1,1]){ b.box(key,pier,mouth,d,s*(w-pier)/2,mouth/2,0); b.box(key,pier+.07,.16,d+.05,s*(w-pier)/2,.18,.02).box(key,pier+.06,.1,d+.05,s*(w-pier)/2,mouth-.03,.02); }
+  b.box('dark',w-pier*1.9,mouth,.06,0,mouth/2,back+.05);
+  b.box(key,w+.02,h*.17,d+.02,0,mouth+h*.085,0); b.box(key,w*.13,h*.2,d+.07,0,mouth+h*.085,.01,{top:[1.25,1]});
+  b.box('wood',w+.22,.09,d+.17,0,mouth+h*.17+.045,.03);
+  const y1=mouth+h*.17+.09; if(h-y1>.08)b.box(key,w*.94,h-y1,d*.86,0,y1+(h-y1)/2,-d*.06,{top:[.78,.9]});
+  if(o.fire!==false){ const s=Math.min(1,(w-pier*2)/1.05,d/.62); b.fire(0,.13,Math.min(.06,d*.08),s*.92,{wide:Math.min(1.5,Math.max(1,(w-pier*2)/1.1))});
+    for(const i of[-1,1])b.box('dark',.035,.3*s,.035,i*.33*s,.25,d*.32).box('dark',.035,.035,d*.5,i*.33*s,.17,d*.1); }
+  b.done();
+}
+// Shelves on a back board, a moulding on top. `boards` are the shelves' heights.
+function kitShelves(x,y,z,w,h,d,ry,boards,o={}){
+  const b=kitAt(x,y,z,ry); if(o.back!==false)b.box('wood',w-.06,h-.06,.03,0,h/2,-d/2+.02);
+  for(const s of[-1,1])b.box('wood',.07,h,d,s*(w/2-.035),h/2,0); b.box('wood',w+.1,.07,d+.07,0,h+.02,.015); b.box('wood',w,.1,d*.9,0,.05,-.01);
+  for(const v of boards)b.box('wood',w-.12,.045,d-.03,0,v-.022,0).box('wood',w-.12,.06,.02,0,v-.03,d/2-.012); return b;
+}
+// Small things on a shelf or a table: a jar, a bowl, books, a bottle, a loaf.
+function kitWare(b,kind,x,y,z,s=1,seed=0){
+  const h=kitHash(seed*3.7,seed+1.3);
+  if(kind==='jar')b.turned(seed%3?'brick':'stone',[[.05*s,0],[.075*s,.05*s],[.08*s,.12*s],[.05*s,.18*s],[.055*s,.2*s],[0,.2*s]],8,x,y,z).turned('wood',[[.04*s,.2*s],[.035*s,.235*s],[0,.235*s]],6,x,y,z);
+  else if(kind==='bowl')b.turned('wood',[[.05*s,0],[.1*s,.05*s],[.11*s,.085*s],[.095*s,.085*s],[.05*s,.03*s],[0,.025*s]],10,x,y,z);
+  else if(kind==='bottle')b.turned(seed%2?'dark':'foliage',[[.04*s,0],[.045*s,.02*s],[.045*s,.13*s],[.016*s,.19*s],[.016*s,.25*s],[0,.25*s]],7,x,y,z);
+  else if(kind==='books'){ const n=2+Math.floor(h*3); let q=0; for(let i=0;i<n;i++){ const t=(.035+.03*kitHash(seed,i))*s; b.box(['cloth','dark','brick','slate'][(i+seed)%4],(.24+.06*kitHash(i,seed))*s,t,.18*s,x,y+q+t/2,z,{r:[0,(kitHash(i,seed+4)-.5)*.6,0]}); q+=t; } }
+  else if(kind==='upright'){ let q=-.16*s; for(let i=0;i<6;i++){ const t=(.035+.028*kitHash(seed,i))*s, v=(.2+.09*kitHash(i,seed))*s; b.box(['cloth','dark','brick','slate','wood'][(i*2+seed)%5],t,v,.17*s,x+q+t/2,y+v/2,z,{r:[0,0,i===5?-.18:0]}); q+=t+.004; } }
+  else if(kind==='loaf'){ b.turned('wood',[[0,0],[.13*s,.005],[.16*s,.045*s],[.12*s,.1*s],[0,.13*s]],9,x,y,z,{sq:[1.25,.72],r:[0,h*2,0]}); }
+  return b;
+}
+// A lamp on an iron post: a stepped foot, a shaft with a collar, a cross-bar,
+// and a lantern on top of it with its foot at height h.
+function kitLampPost(x,y,z,h,s,key='amber',o={}){
+  const b=kitAt(x,y,z,o.ry||0), k=o.key||'dark', r=o.r||.045;
+  b.turned(k,[[r*4.2,0],[r*4,.06],[r*2.4,.12],[r*1.5,.3],[r*1.25,.42],[r,.46],[r*.85,h-.22],[r*1.7,h-.19],[r*1.7,h-.13],[r*.9,h-.09],[r*1.5,h]],7,0,0,0,{facet:true});
+  b.lantern(0,h-.01,0,s,key); b.done();
+}
+// A sprig bush in a half tub: lobes of leaf, each a lumpy ball.
+function kitBush(b,x,y,z,r,seed,key='foliage'){
+  const n=5; for(let i=0;i<n;i++){ const a=i/n*Math.PI*2+seed*6, q=i?r*.5:0, k=r*(i?.55+.2*kitHash(seed*9,i):.72), up=i?r*.35+.25*r*kitHash(i,seed*7):r*.75;
+    b.turned(key,[[0,-k*.7],[k*.75,-k*.5],[k,0],[k*.72,k*.55],[0,k*.85]],6,x+Math.sin(a)*q,y+up,z+Math.cos(a)*q,{facet:true,phase:a,lump:(t,v)=>1+.2*Math.sin(t*3+i*2+v*8)}); }
+  return b;
+}
 // Culling the city (r153). Three things laid the city's static geometry as
 // one mesh each for the whole city, which the frustum could never cull:
 // mergeAll (everything built with collect(), a mesh per material), the street
@@ -5393,7 +5611,7 @@ function cellMesh(parts,material,prepare){
 }
 function mergeAll(){ for(const k in bins){ const source=bins[k]; delete bins[k];
   const mesh=cellMesh(source,MATS[k]||MATS.stone); if(!mesh)continue;
-  const glow=(k==='window'||k==='arcane'||k==='amber'); mesh.name='city-'+k; mesh.castShadow=!glow; mesh.receiveShadow=!glow; scene.add(mesh); } }
+  const glow=(k==='window'||k==='arcane'||k==='amber'||k==='fire'); mesh.name='city-'+k; mesh.castShadow=!glow; mesh.receiveShadow=!glow; scene.add(mesh); } }
 
 // ---------- collision ----------
 const colliders=[],colliderGrid=new Map(),COLLIDER_CELL=14,COLLIDER_PAD=1;
@@ -5849,7 +6067,10 @@ const lights=[], crystals=[]; let fireParticles,fpN=90,fpV=[],fireLight;
 // pairs were struck close enough to the opening to stand in the carriageway, so
 // each one steps out to the verge before it is built.
 function torch(x,z,color,intensity,range,h){ h=h||3;
-  if(typeof onRoad==='function'&&onRoad(x,z,.5)){ const spot=offRoad(x,z,.5,7); if(spot){x=spot[0];z=spot[1];} } aCyl(0.08,0.1,h,5,x,h/2,z,'wood'); aBox(0.28,0.28,0.28,x,h+0.1,z,'amber');
+  if(typeof onRoad==='function'&&onRoad(x,z,.5)){ const spot=offRoad(x,z,.5,7); if(spot){x=spot[0];z=spot[1];} } // A torch: a rough pole, an iron basket at its head, and a flame in it.
+  { const b=kitAt(x,0,z,kitHash(x,z)*6), k=h+.02; b.turned('wood',[[.13,0],[.1,.12],[.075,k-.16],[.09,k-.14],[0,k-.14]],6,0,0,0);
+    b.turned('dark',[[.075,k-.3],[.09,k-.28],[.09,k-.2],[.16,k-.02],[.17,k],[.14,k],[0,k-.1]],7,0,0,0,{facet:true}); for(let i=0;i<4;i++){ const a=i*Math.PI/2; b.box('dark',.022,.2,.022,Math.sin(a)*.17,k+.07,Math.cos(a)*.17,{r:[Math.cos(a)*.18,0,-Math.sin(a)*.18]}); }
+    for(let i=0;i<4;i++)b.flame(Math.sin(i*2.1)*.06*(i?1:0),k-.07,Math.cos(i*2.1)*.06*(i?1:0),i?.07:.1,i?.3:.46,(kitHash(i,x)-.5)*.12,(kitHash(z,i)-.5)*.1); b.done(); }
   const l=lampLight(color,intensity,range); l.position.set(x,h+0.2,z); scene.add(l); lights.push({light:l,base:intensity,phase:rand(0,6)}); addCollider(x,z,0.35); }
 function shrineCrystal(x,z){ const c=new THREE.Mesh(new THREE.OctahedronGeometry(rand(0.8,1.2),0),em(0x9d7bff,1.3)); c.position.set(x,1.4,z); c.castShadow=true; scene.add(c);
   const l=lampLight(0x9d7bff,1.4,14); l.position.set(x,2,z); scene.add(l); crystals.push({mesh:c,light:l,base:1.4,phase:rand(0,6)}); lights.push({light:l,base:1.4,phase:0,fire:true}); addCollider(x,z,0.8); }
@@ -6248,19 +6469,35 @@ const INTERIOR_PURPOSES=Object.freeze({
   "Ferrier's Yard":'a forge, a wall of shoes, a shoeing stall, and an argument',
   'The New Chapel':'new pews, a bare altar, and scaffolding nobody has taken down'
 });
-function interiorRug(x,z,w,d,key='cloth'){aBox(w,.035,d,x,.075,z,key);}
-function interiorTable(x,z,w=2.2,d=1.1,key='wood'){aBox(w,.18,d,x,.82,z,key);for(const sx of[-1,1])for(const sz of[-1,1])aBox(.14,.72,.14,x+sx*(w*.39),.42,z+sz*(d*.32),key);
+// A woven rug: a dark border, a field, a bar near each end, and a fringe.
+function interiorRug(x,z,w,d,key='cloth',ry=0,y=.075){
+  const b=kitAt(x,y,z,ry), long=w>=d, L=long?w:d, W=long?d:w, edge=key==='dark'?'cloth':'dark', q=(k,l,h,t,a,c,v)=>long?b.box(k,l,h,t,a,v,c,{skip:[3]}):b.box(k,t,h,l,c,v,a,{skip:[3]});
+  q(edge,L,.03,W,0,0,0); q(key,L-.24,.012,W-.24,0,0,.02); for(const s of[-1,1])q(edge,.07,.006,W-.24,s*(L/2-.34),0,.028);
+  const n=Math.min(26,Math.round(W/.11)); for(const s of[-1,1])for(let i=0;i<n;i++)q('wall2',.09,.012,.035,s*(L/2+.04),(i+.5-n/2)*W/n,-.006);
+  b.done();
+}
+function interiorTable(x,z,w=2.2,d=1.1,key='wood'){ kitTable(x,0,z,w,d,0,{key});
   // Furniture had no footprint at all — you could stand inside a table.
   // A rectangle-ish blocker (two circles along the long axis) reads truer
   // than one big circle without needing a second collider shape.
   const long=Math.max(w,d),short=Math.min(w,d);if(long>short*1.4){const half=(long-short)*.5*.72,horizontal=w>=d;for(const s of[-1,1])addCollider(x+(horizontal?s*half:0),z+(horizontal?0:s*half),short*.56);}else addCollider(x,z,long*.5);}
 function interiorShelf(x,z,w=3.2,axis='x'){
-  const horizontal=axis==='x',wide=horizontal?w:.42,deep=horizontal?.42:w;
-  [0.72,1.4,2.08,2.76,3.44].forEach(y=>aBox(wide,.11,deep,x,y,z,'wood'));
-  if(horizontal){aBox(.14,3.55,deep,x-w*.5+.07,1.78,z,'wood');aBox(.14,3.55,deep,x+w*.5-.07,1.78,z,'wood');wallColl(x-w*.5+.2,z,x+w*.5-.2,z,.32);}
-  else{aBox(wide,3.55,.14,x,1.78,z-w*.5+.07,'wood');aBox(wide,3.55,.14,x,1.78,z+w*.5-.07,'wood');wallColl(x,z-w*.5+.2,x,z+w*.5-.2,.32);}
+  const horizontal=axis==='x';
+  // The uprights, boards with a lip, and enough on them to look used.
+  const boards=[.12,.72,1.4,2.08,2.76], b=kitShelves(x,0,z,w,3.5,.42,horizontal?0:Math.PI/2,boards,{back:false}), WARES=['upright','jar','books','bowl','bottle'];
+  boards.forEach((v,j)=>{ const n=Math.floor((w-.5)/.46); for(let i=0;i<n;i++){ const pick=Math.floor(kitHash(x+i*1.7,z+j*2.3)*8); if(pick<5)kitWare(b,WARES[pick],(i+.5-n/2)*(w-.4)/n,v,0,1.15,i+j*5); } }); b.done();
+  if(horizontal){wallColl(x-w*.5+.2,z,x+w*.5-.2,z,.32);}
+  else{wallColl(x,z-w*.5+.2,x,z+w*.5-.2,.32);}
 }
-function interiorBanner(x,z,key='cloth'){aBox(.11,4.15,.11,x,2.08,z,'wood');aBox(1.05,1.48,.055,x,3.05,z,key);}
+// A banner on a pole: a weighted foot, a crossbar with knobs, and a cloth
+// hanging in shallow folds to a swallow tail.
+function interiorBanner(x,z,key='cloth'){
+  const b=kitAt(x,0,z), n=8, W=1.05, top=3.78;
+  b.turned('dark',[[.24,0],[.24,.05],[.08,.14],[.05,.2]],8,0,0,0).turned('wood',[[.042,.1],[.036,4.02]],6,0,0,0).turned('dark',[[.03,4.02],[.07,4.08],[.05,4.16],[0,4.3]],6,0,0,0);
+  b.box('wood',W+.16,.05,.05,0,top+.03,.06); for(const s of[-1,1])b.turned('dark',[[0,-.05],[.05,0],[0,.05]],6,s*(W/2+.1),top+.03,.06);
+  for(let i=0;i<n;i++){ const u=(i+.5)/n*2-1, drop=1.62-.34*(1-Math.abs(u)); b.box(key,W/n+.004,drop,.02,u*W/2,top-drop/2,.08+.022*Math.sin(i*1.9),{r:[0,Math.cos(i*1.9)*.24,0]}); }
+  b.done();
+}
 const hearthFires=[];
 // Vaneth lights 83 point lights, and a forward renderer walks every one of them
 // in every lit fragment — including the lantern four wards away whose falloff
@@ -6331,24 +6568,10 @@ function cullLights(t){
   for(const rec of CELL_BUILT)rec.cell.group.visible=activeInterior===rec;          // (r186) and the houses' cells
 }
 function interiorHearth(x,z,w=3.5){
-  aBox(w,2.55,.34,x,1.28,z,'stone');aBox(w+.38,.22,.66,x,.2,z+.13,'dark');
-  // The mouth used to be two flat slabs of the emissive amber, which read as a
-  // glowing white brick rather than a fire. A shallow ember bed with logs laid
-  // over it puts something solid between you and the glow, so the light comes
-  // out from between the wood the way it does in a grate.
-  // The ember bed was one box w*.46 wide and .1 tall — a metre and a half of
-  // unbroken glowing slab, which is a strip light, not a fire. Embers are
-  // small, uneven and sit at different heights in the ash; five of them read
-  // as coals where one long one reads as a fluorescent tube. Same for the
-  // logs: three full-width beams became short billets at their own angles.
-  const coals=[[-.34,.58,.20,.30,.09],[-.06,.60,.24,.22,.12],[.19,.57,.18,.26,.10],
-               [.36,.61,.27,.17,.08],[.03,.63,.13,.15,.07]];
-  for(const [across,y,deep,cw,ch] of coals)
-    aBox(w*cw*.42,ch,deep,x+w*across*.5,y,z+deep*.55,'amber',across);
-  aBox(w*.30,.19,.19,x-w*.14,.72,z+.17,'wood',.22);
-  aBox(w*.26,.18,.18,x+w*.13,.71,z+.27,'wood',-.31);
-  aBox(w*.22,.17,.17,x+w*.02,.89,z+.21,'wood',.14);
-  const fx=x, fz=z+.24, spread=w*.2;
+  // The mouth used to be two flat slabs of glowing amber on a stone slab: no
+  // piers, no lintel, no inside. Since r196 it is a fireplace (kitHearth).
+  kitHearth(x,.05,z+.12,w,.62,2.75,0);
+  const fx=x, fz=z+.24, spread=w*.13;
   const light=lampLight(0xff6a1e,0.95,11); light.position.set(fx,0.95,fz); scene.add(light);
   const count=24, positions=new Float32Array(count*3), rise=[];
   for(let i=0;i<count;i++){
@@ -6372,14 +6595,12 @@ function interiorSconce(x,z,ry,key='amber',color=0xffb060){
   // the wall and ry faces into the room. No collider: it is at head height and
   // 0.44 proud, so nothing can walk into it.
   const ox=Math.sin(ry),oz=Math.cos(ry);
-  aBox(.18,.54,.13,x,2.12,z,'dark',ry);
-  aBox(.09,.09,.44,x+ox*.22,2.34,z+oz*.22,'wood',ry);
-  aBox(.25,.29,.25,x+ox*.43,2.42,z+oz*.43,key,ry);
-  aCone(.27,.2,4,x+ox*.43,2.66,z+oz*.43,'dark');
+  const b=kitAt(x,0,z,ry); b.box('dark',.16,.5,.05,0,2.12,.02,{top:[.7,1]}).box('dark',.05,.05,.46,0,2.2,.24).box('dark',.04,.04,.4,0,2.06,.18,{r:[-.62,0,0]});
+  b.turned('dark',[[.1,0],[.13,.04],[.05,.05]],8,0,2.21,.43).lantern(0,2.25,.43,.24,key,{ring:false}); b.done();
   const light=lampLight(color,.46,7);light.position.set(x+ox*.43,2.5,z+oz*.43);scene.add(light);
   lights.push({light,base:.46,phase:rand(0,6)});
 }
-function interiorGlow(x,z,key='amber',color=0xffb060){aCyl(.3,.36,.13,6,x,.065,z,'dark');aCyl(.055,.075,1.8,5,x,.9,z,'wood');aBox(.29,.29,.29,x,1.92,z,key);aCone(.31,.24,4,x,2.18,z,'dark');const light=lampLight(color,.52,8);light.position.set(x,2.02,z);scene.add(light);lights.push({light,base:.52,phase:rand(0,6)});addCollider(x,z,.28);}
+function interiorGlow(x,z,key='amber',color=0xffb060){kitLampPost(x,0,z,1.72,.32,key,{r:.05});const light=lampLight(color,.52,8);light.position.set(x,2.02,z);scene.add(light);lights.push({light,base:.52,phase:rand(0,6)});addCollider(x,z,.28);}
 function interiorBeams(x,z,w,d){[-d*.24,d*.24].forEach(offset=>aBox(w-.75,.16,.18,x,6.1,z+offset,'wood'));[-w*.28,w*.28].forEach(offset=>aBox(.18,.16,d-.75,x+offset,6.1,z,'wood'));}
 // interiorTable, interiorShelf, interiorHearth and interiorGlow all give
 // themselves a footprint. The rest of the furniture did not: bar counters, the
@@ -6405,46 +6626,40 @@ function nameSeed(name){ let h=2166136261;
   for(let i=0;i<name.length;i++){ h^=name.charCodeAt(i); h=Math.imul(h,16777619); }
   return h>>>0; }
 
-function interiorBarrel(x,z,tall){ const h=tall?1.15:.86;
-  aCyl(.34,.4,h,8,x,h/2,z,'wood'); aCyl(.36,.36,.06,8,x,h,z,'dark'); addCollider(x,z,.44); }
+function interiorBarrel(x,z,tall){ kitBarrel(x,0,z,.4,tall?1.15:.86); addCollider(x,z,.44); }
 function interiorCrate(x,z,rnd){ const sz=.62+rnd()*.34, ry=rnd()*.7;
-  aBox(sz,sz,sz,x,sz/2,z,'wood',ry);
-  if(rnd()<.42){ const t=sz*.76; aBox(t,t,t,x,sz+t/2,z,'wood',ry+.4); }
+  kitCrate(x,0,z,sz,ry);
+  if(rnd()<.42)kitCrate(x,sz,z,sz*.76,ry+.4);
   addCollider(x,z,sz*.72); }
 function interiorSack(x,z,rnd){ const h=.5+rnd()*.26;
-  aCyl(.3,.2,h,6,x,h/2,z,'cloth'); addCollider(x,z,.34); }
-function interiorStool(x,z){ aCyl(.19,.23,.48,6,x,.24,z,'wood'); aCyl(.26,.26,.07,8,x,.51,z,'wood'); addCollider(x,z,.28); }
-function interiorBench(x,z,len,ry){
-  aBox(len,.14,.44,x,.46,z,'wood',ry);
-  for(const side of[-1,1]) aBox(.16,.46,.4,x+Math.cos(ry)*side*(len*.4),.23,z-Math.sin(ry)*side*(len*.4),'wood',ry);
-  addBoxCollider(x,z,len,.44,ry); }
+  kitSack(x,0,z,.3,h+.12); addCollider(x,z,.34); }
+function interiorStool(x,z){ kitStool(x,0,z,.545,.25); addCollider(x,z,.28); }
+function interiorBench(x,z,len,ry){ kitBench(x,0,z,len,ry,{h:.53,d:.44}); addBoxCollider(x,z,len,.44,ry); }
 function interiorRack(x,z,ry){
-  for(const y of[.28,1.66]) aBox(1.9,.12,.3,x,y,z,'wood',ry);
-  for(const side of[-1,1]) aBox(.14,1.75,.3,x+Math.cos(ry)*side*.88,.88,z-Math.sin(ry)*side*.88,'wood',ry);
-  for(let i=-1;i<=1;i++) aBox(.09,1.25,.09,x+Math.cos(ry)*i*.5,.95,z-Math.sin(ry)*i*.5,'stone',ry);
-  addBoxCollider(x,z,1.9,.34,ry); }
-function interiorChest(x,z,ry){
-  aBox(1.1,.58,.62,x,.29,z,'wood',ry); aBox(1.14,.16,.66,x,.64,z,'dark',ry);
-  // The lock has to travel round with the chest. Offsetting it in world z
-  // meant that on a wall chest, which is rotated a quarter turn, the lock
-  // floated off the side instead of sitting on the front.
-  aBox(.2,.16,.1,x+Math.sin(ry)*.34,.5,z+Math.cos(ry)*.34,'amber',ry);
-  addBoxCollider(x,z,1.1,.62,ry); }
-function interiorCask(x,z){ aCyl(.46,.5,1.05,8,x,.53,z,'wood'); aCyl(.3,.3,.08,8,x,1.07,z,'dark'); addCollider(x,z,.56); }
+  // A weapon rack: a notched rail over a foot, with spears and a sword in it.
+  const b=kitAt(x,0,z,ry); for(const s of[-1,1])b.box('wood',.1,1.75,.12,s*.88,.88,0).box('wood',.12,.09,.36,s*.88,.045,0);
+  b.box('wood',1.72,.11,.2,0,.24,0).box('wood',1.72,.1,.06,0,1.3,-.03).box('wood',1.86,.09,.14,0,1.74,0);
+  for(const i of[-1,0,1]){ const u=i*.52, v=kitHash(x+i,z); if(v<.34){ b.box('dark',.075,.98,.02,u,.86,.06).box('dark',.3,.05,.05,u,1.38,.06).box('wood',.05,.22,.05,u,1.52,.06).turned('dark',[[0,0],[.045,.03],[0,.07]],6,u,1.62,.06); }
+    else { b.box('wood',.042,1.7,.042,u,1.13,.06,{r:[-.03,0,0]}).turned('stone',[[.022,0],[.028,.05],[.06,.12],[0,.38]],4,u,1.95,.035,{sq:[1,.35],facet:true}); } }
+  b.done(); addBoxCollider(x,z,1.9,.34,ry); }
+function interiorChest(x,z,ry){ kitChest(x,0,z,1.1,.62,.74,ry); addBoxCollider(x,z,1.1,.62,ry); }
+function interiorCask(x,z){ kitBarrel(x,0,z,.5,1.08); const b=kitAt(x,0,z); b.turned('wood',[[.03,.4],[.026,.5],[0,.5]],6,0,.2,.06,{r:[Math.PI/2,0,0]}).box('wood',.09,.03,.03,0,.24,.53); b.done(); addCollider(x,z,.56); }
 function interiorTrestle(x,z,len,ry){
-  aBox(len,.16,1.25,x,.86,z,'wood',ry);
-  for(const side of[-1,1]) aBox(.24,.84,1.05,x+Math.cos(ry)*side*(len*.42),.42,z-Math.sin(ry)*side*(len*.42),'wood',ry);
-  addBoxCollider(x,z,len,1.25,ry); }
+  // Four planks on a pair of A-frames, held by a rail pegged through them.
+  const b=kitAt(x,0,z,ry); for(let i=0;i<4;i++)b.box('wood',len-(i%2)*.06,.07,.3,0,.905,(i-1.5)*.312);
+  for(const s of[-1,1]){ const u=s*len*.38; b.box('wood',.1,.08,1.08,u,.83,0).box('wood',.08,.06,.7,u,.3,0); for(const j of[-1,1])b.box('wood',.1,.86,.08,u,.41,j*.32,{r:[-j*.32,0,0]}); b.box('wood',.05,.16,.05,u+s*.09,.36,0); }
+  b.box('wood',len*.86,.1,.05,0,.36,0); b.done(); addBoxCollider(x,z,len,1.25,ry); }
 // `base` lifts the whole seat onto whatever it stands on. Without it the
 // throne was placed at floor level on top of a 0.6-high dais, so its seat sat
 // below the stone and only the arms and back showed above it.
 function interiorThrone(x,z,ry,base=0){
-  aBox(1.5,.5,1.3,x,base+.25,z,'stone',ry);
-  aBox(1.3,1.9,.3,x-Math.sin(ry)*.5,base+1.35,z-Math.cos(ry)*.5,'wood',ry);
-  aBox(1.35,.18,1.1,x,base+.58,z,'cloth',ry);
-  for(const side of[-1,1]) aBox(.2,1.1,.2,x+Math.cos(ry)*side*.65,base+.9,z-Math.sin(ry)*side*.65,'wood',ry);
-  addBoxCollider(x,z,1.5,1.3,ry); }
-
+  // A plinth, a cushion, arms on turned posts, and a tall back with a stepped
+  // head between two finials.
+  const b=kitAt(x,base,z,ry); b.box('stone',1.5,.16,1.3,0,.08,0).box('stone',1.36,.34,1.14,0,.33,-.02,{top:[.96,.96]});
+  b.box('wood',1.3,1.5,.14,0,1.2,-.5).box('wood',.9,.24,.14,0,2.06,-.5).box('wood',.46,.2,.14,0,2.27,-.5).box('cloth',.86,1.2,.06,0,1.3,-.41).pad('cloth',1.12,.18,.96,0,.58,.02,{puff:.03});
+  for(const s of[-1,1]){ b.box('wood',.14,2.0,.18,s*.65,1.24,-.5).turned('dark',[[.06,0],[.1,.07],[.05,.15],[.07,.18],[0,.34]],6,s*.65,2.24,-.5);
+    b.box('wood',.17,.1,1.0,s*.62,1.06,-.02).turned('wood',[[.06,0],[.075,.1],[.045,.26],[.075,.4],[.06,.46]],7,s*.62,.56,.4).turned('wood',[[0,-.09],[.09,-.05],[.09,.05],[0,.09]],7,s*.62,1.08,.48,{r:[0,0,Math.PI/2]}); }
+  b.done(); addBoxCollider(x,z,1.5,1.3,ry); }
 function dressInterior(name,x,z,w,d,kind){
   const rnd=roomRandom(nameSeed(name));
   const hw=w*.5-1.3, hd=d*.5-1.3;
@@ -7798,21 +8013,28 @@ function placeClutter(kind,lot,side,span,at,doorPts){
     if(CITY_PLAN.anchors.some(a=>Math.hypot(px-a.x,pz-a.z)<2.2)){ WORK_CLUTTER.skipped.anchor++; return false; }
   }
   const [px,pz]=pts[0], put=(dAlong,dOut,w,h,d,y,key,turn=0)=>{ const [qx,qz]=at(along+dAlong,out+dOut); aBox(w,h,d,qx,y,qz,key,ry+turn); };
-  const cyl=(dAlong,dOut,r0,r1,h,y,key,s=8)=>{ const [qx,qz]=at(along+dAlong,out+dOut); aCyl(r0,r1,h,s,qx,y,qz,key); };
   const h=terrainHash(Math.round(px*9)+7,Math.round(pz*9)-3);
-  if(kind==='barrel'){ cyl(0,0,.3,.34,.88,.44,'wood'); cyl(0,0,.35,.35,.05,.62,'dark'); cyl(0,0,.35,.35,.05,.26,'dark'); addCollider(px,pz,.38); }
-  else if(kind==='butt'){ cyl(0,0,.42,.42,1.0,.5,'wood',10); cyl(0,0,.43,.43,.06,1.0,'dark',10); cyl(0,0,.44,.44,.05,.3,'dark',10); addCollider(px,pz,.45); }
-  else if(kind==='crates'){ put(0,0,.62,.62,.62,.31,'wood',h*.4); put(.05,.02,.48,.46,.48,.85,'wood',h*-.6); put(0,0,.66,.04,.66,.02,'dark'); addBoxCollider(px,pz,.72,.72,ry); }
-  else if(kind==='sacks'){ for(let k=-1;k<=1;k++)put(k*.45,0,.44,.6-.06*Math.abs(k),.36,.3,'dirt',k*.15+h*.2); put(.2,.02,.42,.34,.34,.76,'dirt',.6); addBoxCollider(px,pz,1.4,.46,ry); }
-  else if(kind==='woodpile'){ for(let r=0;r<3;r++)for(let k=0;k<2;k++)put(0,(k-.5)*.15,1.5,.17,.15,.09+r*.17,'wood',(r+k)%2?.02:-.02); for(const s of[-1,1])put(s*.78,0,.08,.66,.3,.33,'dark'); put(0,.02,1.64,.05,.4,.56,'roof'); addBoxCollider(px,pz,1.6,.34,ry); }
-  else if(kind==='coal'){ const [qx,qz]=at(along,out); aCone(.52,.5,7,qx,.25,qz,'dark',h); put(.62,.15,.36,.5,.04,.25,'wood',.3); addCollider(px,pz,.55); }
-  else if(kind==='trough'){ put(0,0,1.4,.45,.5,.23,'wood'); put(0,0,1.26,.03,.38,.44,'dark'); for(const s of[-1,1])put(s*.62,0,.12,.5,.56,.25,'dark'); addBoxCollider(px,pz,1.45,.55,ry); }
-  else if(kind==='hay'){ put(0,0,.95,.48,.5,.24,'wall2'); put(.08,.02,.9,.44,.48,.7,'wall2',.12); addBoxCollider(px,pz,1.0,.55,ry); }
-  else if(kind==='bench'){ put(0,0,1.4,.07,.34,.45,'wood'); for(const s of[-1,1])put(s*.58,0,.08,.42,.3,.21,'wood'); put(0,-.12,1.4,.32,.05,.7,'wood'); addBoxCollider(px,pz,1.4,.38,ry);
+  const [mx,mz]=at(along,out);
+  if(kind==='barrel'){ kitBarrel(px,0,pz,.36,.88); addCollider(px,pz,.38); }
+  else if(kind==='butt'){ kitBarrel(px,0,pz,.44,1.02,true); addCollider(px,pz,.45); }
+  else if(kind==='crates'){ kitCrate(px,0,pz,.64,ry+h*.4); const [qx,qz]=at(along+.05,out+.02); if(h<.72)kitCrate(qx,.64,qz,.48,ry-h*.6); else { kitSack(qx,.64,qz,.2,.42,'dirt'); } addBoxCollider(px,pz,.72,.72,ry); }
+  else if(kind==='sacks'){ for(let k=-1;k<=1;k++){ const [qx,qz]=at(along+k*.45,out); kitSack(qx,0,qz,.24,.66-.06*Math.abs(k),'dirt',{ry:k*1.4+h}); } const [qx,qz]=at(along+.2,out+.02); kitSack(qx,.7,qz,.2,.5,'dirt',{r:[0,0,1.35]}); addBoxCollider(px,pz,1.4,.46,ry); }
+  else if(kind==='woodpile'){ // split logs stacked between two stakes, their cut ends showing
+    const b=kitAt(px,0,pz,ry); for(let r=0;r<4;r++)for(let k=0;k<(r%2?6:7);k++){ const j=kitHash(k+px,r+pz), q=.095+.022*j; b.turned('wood',[[0,-.16],[q,-.16],[q,.16],[0,.16]],5+(k%2),(k-(r%2?2.5:3))*.212,.105+r*.168,0,{r:[Math.PI/2,0,0],phase:j*6,facet:true}); }
+    for(const s of[-1,1])b.box('wood',.07,.9,.07,s*.8,.45,0); b.box('roof',1.72,.045,.46,0,.8,.02,{r:[.1,0,0]}); b.done(); addBoxCollider(px,pz,1.6,.34,ry); }
+  else if(kind==='coal'){ const b=kitAt(mx,0,mz,h*6); b.turned('dark',[[.55,0],[.42,.16],[.22,.34],[0,.42]],8,0,0,0,{facet:true,lump:(a,v)=>1+.14*Math.sin(a*3+v*20)}); for(let i=0;i<9;i++){ const a=i*2.4,q=.22+.36*kitHash(i,px); b.box('dark',.13,.1,.12,Math.sin(a)*q,Math.max(.05,.36-q*.55),Math.cos(a)*q,{r:[i,i*2,i*3]}); } b.done(); put(.62,.15,.03,.9,.03,.45,'wood',.3); put(.62,.15,.24,.03,.05,.05,'dark',.3); addCollider(px,pz,.55); }
+  else if(kind==='trough'){ // a trough of thick boards with sloped sides, on two feet, water in it
+    const b=kitAt(px,0,pz,ry); for(const s of[-1,1]){ b.box('wood',1.42,.36,.055,0,.3,s*.225,{r:[s*.16,0,0]}); b.box('wood',.06,.38,.5,s*.68,.3,0,{top:[1,1.2]}); b.box('wood',.14,.13,.58,s*.48,.065,0); b.box('dark',.05,.4,.035,s*.36,.3,.262,{r:[.16,0,0]}); } b.box('wood',1.36,.04,.4,0,.15,0).box('slate',1.34,.02,.47,0,.4,0); b.done(); addBoxCollider(px,pz,1.45,.55,ry); }
+  else if(kind==='hay'){ // two tied bales
+    const bale=(ax,ay,turn)=>{ const [qx,qz]=at(along+ax,out), b=kitAt(qx,ay,qz,ry+turn); b.pad('wall2',.96,.46,.5,0,.23,0,{square:10,lump:(a,v)=>1+.02*Math.sin(a*9+v*30)}); for(const s of[-1,1])b.box('dark',.025,.475,.512,s*.22,.232,0); for(let i=0;i<7;i++)b.box('wall2',.012,.2,.012,(kitHash(i,px)-.5)*.9,.44,(kitHash(px,i)-.5)*.46,{r:[kitHash(i,1)-.5,0,kitHash(1,i)*2-1]}); b.done(); }; bale(0,0,0); bale(.08,.46,.14); addBoxCollider(px,pz,1.0,.55,ry); }
+  else if(kind==='bench'){ kitBench(px,0,pz,1.4,ry,{h:.485,d:.34,back:true}); addBoxCollider(px,pz,1.4,.38,ry);
     BENCH_SEATS.push({x:px,z:pz,y:terrainAt(px,pz)-.08,ry,taken:null,until:0}); }   // (r188) somewhere to sit at the ember watch
-  else if(kind==='tub'){ cyl(0,0,.3,.24,.36,.18,'wood'); const [qx,qz]=at(along,out); aCone(.34,.38,6,qx,.5,qz,'foliage',h); addCollider(px,pz,.32); }
-  else if(kind==='washing'){ for(const s of[-1,1]){ put(s*1.1,0,.08,1.9,.08,.95,'wood'); const [qx,qz]=at(along+s*1.1,out); addCollider(qx,qz,.12); }
-    put(0,0,2.2,.02,.02,1.86,'dark'); for(let k=0;k<3;k++)put(-.72+k*.72+(h-.5)*.2,0,.44,.5+.08*((k+Math.floor(h*3))%2),.02,1.58-.04*k,'cloth'); }
+  else if(kind==='tub'){ const b=kitAt(mx,0,mz,0); b.turned('wood',[[.24,0],[.31,.36],[.27,.36],[.26,.31],[0,.31]],10,0,0,0,{rep:1}); for(const v of[.09,.27])b.turned('dark',[[.247+v*.19,v-.018],[.257+v*.19,v-.016],[.257+v*.19,v+.016],[.247+v*.19,v+.018]],10,0,0,0); kitBush(b,0,.3,0,.27,h); b.done(); addCollider(px,pz,.32); }
+  else if(kind==='washing'){ // a line between two forked props, with shirts and a sheet pegged on it
+    for(const s of[-1,1]){ const [qx,qz]=at(along+s*1.1,out), b=kitAt(qx,0,qz,ry); b.box('wood',.07,1.95,.07,0,.95,0,{r:[0,0,s*-.05]}); for(const j of[-1,1])b.box('wood',.045,.22,.045,j*.05-s*-.05,1.98,0,{r:[0,0,-j*.4]}); b.done(); addCollider(qx,qz,.12); }
+    const b=kitAt(px,0,pz,ry); for(let i=0;i<6;i++){ const u=(i+.5)/6*2-1; b.box('dark',.375,.014,.014,u*1.1,1.92-.1*(1-u*u),0,{r:[0,0,u*.09]}); }
+    for(let k=0;k<3;k++){ const u=-.72+k*.72+(h-.5)*.2, key=['wall2','cloth','wall'][(k+Math.floor(h*3))%3], y0=1.83, shirt=(k+Math.floor(h*2))%2; b.box(key,shirt?.34:.52,shirt?.52:.72,.02,u,y0-(shirt?.26:.36),0,{r:[.05,0,0],top:[shirt?.9:1,1]}); if(shirt)for(const j of[-1,1])b.box(key,.12,.36,.022,u+j*.215,y0-.19,0,{r:[0,0,j*.32]}); for(const j of[-1,1])b.box('wood',.02,.07,.03,u+j*.13,y0+.02,0); }
+    b.done(); }
   return true;
 }
 // ---------- every door opens (r186) ----------
@@ -7880,6 +8102,7 @@ function ensureCell(rec){
   try{ withBins(bins,()=>{
     const floorKey=rec.cell.trade?'flag':'wood';
     aBox(W,.1,D,cx,.05,cz,floorKey); aBox(W,.14,D,cx,2.63,cz,'dark');
+    for(let i=0,n=Math.max(3,Math.round(D/1.5));i<n;i++)aBox(W,.13,.15,cx,2.5,cz-b+(i+.5)*D/n,'wood');   // (r196) joists: the ceiling was one black slab
     // the walls the stone liner stands on, as colliders: the room is closed
     addBoxCollider(cx,cz-b-.15,W+.6,.3); addBoxCollider(cx,cz+b+.15,W+.6,.3); addBoxCollider(cx-a-.15,cz,.3,D+.6); addBoxCollider(cx+a+.15,cz,.3,D+.6);
     dressRoom(home,at);
@@ -7918,27 +8141,35 @@ function furnishCell(rec,cx,cz,a,b,home,at){
     :[[cx-.6,cz-b+2.05,face(cx-.6,cz-b+2.05,cx-.6,cz-b),'sit',-.08],[cx+.6,cz-b+2.05,face(cx+.6,cz-b+2.05,cx+.6,cz-b),'sit',-.08]];
   if(trade==='forges'){
     interiorSolid(1.7,.9,1.0,cx,.45,cz-b+.55,'stone');
-    aBox(1.25,.08,.62,cx,.93,cz-b+.55,'amber');
-    aBox(1.6,.6,.95,cx,2.25,cz-b+.5,'brick'); aBox(1.2,.35,.7,cx,1.8,cz-b+.48,'dark');
+    { const f=kitAt(cx,.86,cz-b+.55); f.fire(0,0,0,.95,{wide:1.35}); f.done(); }
+    { // the hood over it, narrowing to the flue, on two iron brackets
+      const f=kitAt(cx,0,cz-b+.5); f.box('brick',1.62,.62,.96,0,2.06,0,{top:[.62,.62]}).box('stone',1.72,.1,1.04,0,1.72,.0).box('brick',1.0,.36,.6,0,2.52,-.02); for(const s of[-1,1])f.box('dark',.05,.72,.05,s*.74,1.32,-.36).box('dark',.04,.04,.6,s*.74,1.52,-.12,{r:[-.6,0,0]}); f.done(); }
     lamp(cx,1.0,cz-b+1.35,0xff7a30,.62,5.5);
-    aBox(.34,.55,.34,anvil[0],.28,anvil[1],'dark'); aBox(.78,.2,.32,anvil[0],.65,anvil[1],'dark'); addCollider(anvil[0],anvil[1],.42);
+    { // the anvil: a waisted foot on a log, a face, a heel, and a horn
+      const f=kitAt(anvil[0],0,anvil[1]); f.turned('wood',[[.29,0],[.26,.06],[.25,.34],[0,.34]],9,0,0,0,{rep:1}).turned('dark',[[.262,.24],[.27,.25],[.27,.29],[.262,.3]],9,0,0,0);
+      f.box('dark',.36,.09,.28,0,.385,0,{top:[.7,.8]}).box('dark',.2,.14,.18,0,.49,0).box('dark',.44,.14,.22,-.04,.62,0,{r:[0,0,0]}).box('dark',.4,.04,.24,-.05,.7,0).turned('dark',[[.095,0],[.085,.1],[.05,.24],[0,.34]],7,.17,.63,0,{r:[0,0,-Math.PI/2+.12]}); f.done(); } addCollider(anvil[0],anvil[1],.42);
     interiorBarrel(cx+a-.5,cz-b+.6,false);
     interiorRack(cx-a+.3,cz-.4,Math.PI/2);
     interiorTable(cx-a+.75,cz+b*.35,.9,1.6); addBoxCollider(cx-a+.75,cz+b*.35,.9,1.6);
-    for(let k=0;k<4;k++)aBox(.08,.5,.04,cx+a-.08,1.4,cz-.8+k*.35,'dark');
+    { const f=kitAt(cx+a-.06,0,cz-.28,-Math.PI/2); f.box('wood',1.5,.08,.04,0,1.7,0); for(let k=0;k<4;k++){ const u=(k-1.5)*.35; f.box('dark',.03,.5,.03,u,1.42,.04); if(k%2)f.box('dark',.17,.09,.08,u,1.15,.05); else f.box('dark',.03,.2,.03,u-.045,1.1,.04,{r:[0,0,.25]}).box('dark',.03,.2,.03,u+.045,1.1,.04,{r:[0,0,-.25]}); } f.done(); }
   }else if(trade==='granary'){
-    for(let k=0;k<Math.floor((2*a-.6)/.62);k++){ const sx=cx-a+.45+k*.62; aBox(.55,.72,.42,sx,.36,cz-b+.3,'dirt'); if(k%2===0)aBox(.5,.6,.4,sx+.05,1.02,cz-b+.32,'dirt'); }
+    for(let k=0;k<Math.floor((2*a-.6)/.62);k++){ const sx=cx-a+.45+k*.62; kitSack(sx,.1,cz-b+.32,.27,.78,'dirt',{ry:k*2.1}); if(k%2===0)kitSack(sx+.2,.72,cz-b+.3,.25,.66,'dirt',{ry:k}); }
     addBoxCollider(cx,cz-b+.32,2*a-.4,.5);
-    interiorSolid(1.5,1.05,.95,cx+a-.85,.52,cz+.1,'wood'); aBox(1.6,.08,1.05,cx+a-.85,1.08,cz+.1,'dark');
+    { // the bin: a boarded box with corner posts and a sloped, strapped lid
+      const f=kitAt(cx+a-.85,0,cz+.1); f.box('wood',1.42,1.0,.88,0,.5,0,{skip:[2]}); for(const i of[-1,1])for(const j of[-1,1])f.box('wood',.11,1.06,.11,i*.7,.53,j*.42); for(const j of[-1,1])f.box('wood',1.3,.09,.05,0,.22,j*.455).box('wood',1.3,.09,.05,0,.9,j*.455);
+      f.box('wood',1.62,.06,1.08,0,1.09,0,{r:[.05,0,0]}); for(const i of[-1,1])f.box('dark',.07,.075,1.09,i*.5,1.092,0,{r:[.05,0,0]}); f.box('dark',.12,.14,.03,0,1.0,.47); f.done(); addBoxCollider(cx+a-.85,cz+.1,1.5,.95,0); }
     interiorChest(cx-a+.6,cz+.2,Math.PI/2); interiorChest(cx-a+.6,cz+1.1,Math.PI/2);
-    for(const s of[-1,1])aBox(.06,2.4,.06,cx+a-.12,1.2,cz-b+1.1+s*.22); for(let k=0;k<7;k++)aBox(.06,.04,.48,cx+a-.12,.3+k*.32,cz-b+1.1,'wood');
+    for(const s of[-1,1])aBox(.06,2.4,.06,cx+a-.12,1.2,cz-b+1.1+s*.22,'wood'); for(let k=0;k<7;k++)aBox(.06,.04,.48,cx+a-.12,.3+k*.32,cz-b+1.1,'wood');
     lamp(cx,2.0,cz,0xffb060,.45,6);
   }else if(trade==='yards'){
     for(let k=0;k<3;k++)interiorCask(cx-a+.65+k*1.15,cz-b+.65);
     interiorRack(cx+a-.3,cz-.3,-Math.PI/2);
     interiorTable(cx-a+.8,cz+.4,1.0,1.9); addBoxCollider(cx-a+.8,cz+.4,1.0,1.9);
     interiorStool(stool[0],stool[1]);
-    aBox(1.8,.08,.3,cx+a-.25,1.6,cz+.9,'wood'); aBox(.5,.3,.25,cx+a-.25,1.35,cz+.6,'dark'); aBox(.5,.3,.25,cx+a-.25,1.35,cz+1.2,'dark');
+    { // harness on the wall: a pegged board, two collars, and a coil of rein
+      const f=kitAt(cx+a-.1,0,cz+.9,-Math.PI/2); f.box('wood',1.7,.12,.05,0,1.72,0); for(const u of[-.55,0,.55])f.box('wood',.04,.04,.2,u,1.73,.09,{r:[-.25,0,0]});
+      for(const u of[-.55,.55])for(let i=0;i<9;i++){ const q=i/9*Math.PI*2; f.box(i%3?'dark':'brick',.09,.17,.1,u+Math.sin(q)*.19,1.5+Math.cos(q)*.25,.1,{r:[0,0,-q+Math.PI/2]}); }
+      for(let i=0;i<8;i++){ const q=i/8*Math.PI*2; f.box('wood',.03,.13,.05,Math.sin(q)*.13,1.52+Math.cos(q)*.18,.08,{r:[0,0,-q+Math.PI/2]}); } f.done(); }
     lamp(cx,2.0,cz-.2,0xffb060,.45,6);
   }else{
     interiorTable(cx,cz-b+1.3,2.0,.9); addBoxCollider(cx,cz-b+1.3,2.0,.9);
@@ -8581,14 +8812,14 @@ function compilerCourt(spec){
   const left=x-w*.31,right=x+w*.31,front=z+d*.25;
   if(spec.theme==='gate'){
     aBox(3.2,1.65,.18,x,1.5,front,'wood');aBox(3.55,.2,.38,x,2.42,front,'slate');
-    for(const px of[left,right]){aCyl(.07,.09,2.35,5,px,1.18,z,'wood');aBox(.34,.34,.34,px,2.48,z,'amber');}
+    for(const px of[left,right])kitLampPost(px,0,z,2.3,.32,'amber',{key:'wood',r:.06});
     addBoxCollider(x,front,3.2,.35,0);
   }else if(spec.theme==='market'){
     aBox(3.4,.2,1.2,x,.92,front,'wood');for(const px of[x-1.35,x+1.35])aBox(.18,.82,.18,px,.43,front,'wood');
     aBox(.75,.52,.75,left,.28,z,'stone');aBox(.75,.34,.75,right,.18,z,'wood');
     addBoxCollider(x,front,3.4,1.2,0);
   }else if(spec.theme==='works'){
-    aBox(2.8,1.05,1.55,x,.53,front,'brick');aBox(1.25,.18,.78,x,.92,front-.82,'amber');
+    aBox(2.8,1.05,1.55,x,.53,front,'brick');{const f=kitAt(x,.86,front-.62);f.fire(0,0,0,1,{wide:1.5});f.done();}
     aCyl(.52,.66,4.8,8,left,2.4,z,'brick');aBox(2.25,.65,1.0,right,.33,z,'wood');
     addBoxCollider(x,front,2.8,1.55,0);addCollider(left,z,.65);addCollider(right,z,1.2);
   }else if(spec.theme==='archive'){
@@ -72802,7 +73033,7 @@ function updateMists(t){
 }
 // A lamp that belongs to a stair, a door or a landing: warm, and scarce.
 function placeLamp(id,x,z,y,color=0xffa55c,power=.55,range=10){
-  aCyl(.08,.11,2.3,6,x,y+1.15,z,'dark'); aBox(.34,.36,.34,x,y+2.46,z,'amber'); aCone(.3,.28,4,x,y+2.78,z,'dark',Math.PI/4);
+  kitLampPost(x,y,z,2.24,.36,'amber',{r:.05});
   const light=lampLight(color,power,range); light.position.set(x,y+2.5,z); scene.add(light); lights.push({light,base:power,phase:id.length*.37,fire:true});
   addCollider(x,z,.25);
 }
@@ -73706,7 +73937,7 @@ function dressRoadEnds(){
           addCollider(cx,cz,1.0); kinds.well++;
         } else if(pick<.7){                                        // a wayside shrine with a lit stone
           aBox(1.7,.45,1.7,cx,.22,cz,'stone',ry); aBox(.8,1.7,.8,cx,1.3,cz,'stone',ry);
-          aBox(.5,.3,.5,cx,2.3,cz,'amber',ry); aCone(.62,.5,4,cx,2.65,cz,'slate',ry+Math.PI/4);
+          { const b=kitAt(cx,2.15,cz,ry); b.lantern(0,-.02,0,.36); for(const i of[-1,1])for(const j of[-1,1])b.box('stone',.13,.62,.13,i*.33,.31,j*.33); b.box('stone',.92,.1,.92,0,.66,0); b.done(); } aCone(.7,.5,4,cx,3.11,cz,'slate',ry+Math.PI/4);
           addCollider(cx,cz,1.2); kinds.shrine++;
         } else {                                                   // a notice board and the crates left under it
           for(const s of[-1,1])aCyl(.1,.12,2.6,5,cx+Math.cos(ry)*s*.8,1.3,cz-Math.sin(ry)*s*.8,'wood');
@@ -73965,7 +74196,7 @@ function quarterTrade(kind,x,z,w,d,ry,accent,stories=1){
     if(free(w*.38,1.5,.9)){
       const [fx,fz]=at(w*.38,1.35);
       aBox(1.5,.7,1.2,fx,.35,fz,'stone',ry);
-      aBox(.9,.3,.6,fx,.78,fz,'amber',ry);
+      { const f=kitAt(fx,.68,fz,ry); f.fire(0,0,0,.9,{wide:1.4}); f.done(); }
       addCollider(fx,fz,.95);
       return 1;
     }
@@ -74206,12 +74437,12 @@ function furnishHome(home,at){
   const solid=(lx,lz,ww,dd)=>{ const [px,pz]=at(lx*flip,lz); addBoxCollider(px,pz,ww,dd,ry); };
   // bed, head to the back wall
   const bx=-a+.85, bz=-b+1.1;
-  put(bx,bz,1.3,.38,2.05,.19,'wood'); put(bx,bz+.18,1.18,.14,1.55,.45,'cloth'); put(bx,bz-.72,.95,.12,.38,.5,'cloth');
+  { const [px,pz]=at(bx*flip,bz); kitBed(px,0,pz,1.3,2.05,ry); }
   solid(bx,bz,1.3,2.05);
-  if(b>2.9){ put(bx,bz+1.35,.9,.46,.5,.23,'wood'); solid(bx,bz+1.35,.9,.5); }
+  if(b>2.9){ const [px,pz]=at(bx*flip,bz+1.35); kitChest(px,0,pz,.92,.5,.56,ry); solid(bx,bz+1.35,.9,.5); }
   // hearth on the other side wall
   const hx=a-.38, hz=-b*.25;
-  put(hx,hz,.72,1.55,1.5,.78,'stone'); put(hx-.36,hz,.1,.14,.9,.36,'amber'); put(hx-.28,hz,.3,.12,1.0,.26,'dark');
+  { const [px,pz]=at(hx*flip,hz); kitHearth(px,.04,pz,1.44,.7,1.95,ry-flip*Math.PI/2); }
   solid(hx,hz,.8,1.5);
   // In the mouth of the fire, low: nearer the stone than this and the hearth's
   // own face burned white under physical falloff and bloom.
@@ -74223,8 +74454,8 @@ function furnishHome(home,at){
   interiorFill(home,home.x,home.z);
   // table and stools, on the bed side of the middle
   const {tx,tz,turn,stools}=homeTable(home,a,b,bx,bz,hx,hz);
-  put(tx,tz,1.25,.08,.85,.78,'wood',turn?Math.PI/2:0); put(tx,tz,.18,.74,.18,.37,'wood');
-  for(const [ux,uz] of stools){ const [sx,sz]=at((tx+ux)*flip,tz+uz); aCyl(.2,.23,.44,6,sx,.22,sz,'wood'); }
+  { const [px,pz]=at(tx*flip,tz); kitTable(px,0,pz,1.25,.85,ry+(turn?Math.PI/2:0),{h:.82}); }
+  for(const [ux,uz] of stools){ const [sx,sz]=at((tx+ux)*flip,tz+uz); kitStool(sx,0,sz,.46,.22); }
   const [ux,uz]=stools[0];
   { const [cx,cz]=at(tx*flip,tz); addCollider(cx,cz,.75); }
   // (r190) A lantern on the table, and its light. One lamp in the hearth left
@@ -74233,15 +74464,19 @@ function furnishHome(home,at){
   // the hearth does not. Warm, low and short, inside the lantern's glass, and in
   // the light budget only while you are inside, as the hearth's lamp is.
   { const [lx,lz]=at((tx+(turn?.1:.25))*flip,tz-(turn?.25:.1));
-    aBox(.2,.03,.2,lx,.875,lz,'dark',ry); aBox(.15,.2,.15,lx,.99,lz,'amber',ry); aBox(.2,.03,.2,lx,1.105,lz,'dark',ry); aBox(.04,.08,.04,lx,1.16,lz,'dark',ry);
+    const b=kitAt(lx,.82,lz,ry+.3); b.lantern(0,0,0,.19); b.done();
+    // a bowl, a loaf and a bottle at the other end
+    const [wx,wz]=at((tx+(turn?-.1:-.28))*flip,tz+(turn?.28:.08)), t=kitAt(wx,.82,wz,ry), pick=kitHash(wx,wz)*50|0;
+    kitWare(t,'bowl',.1,0,.1,1,pick); kitWare(t,pick%2?'loaf':'jar',-.12,0,-.06,.9,pick); kitWare(t,'bottle',.02,0,-.2,.9,pick+1); t.done();
     const lantern=lampLight(0xffb060,HOME_LANTERN.power,HOME_LANTERN.range); lantern.position.set(lx,1.0,lz); scene.add(lantern);
     lights.push({light:lantern,base:HOME_LANTERN.power,phase:terrainHash(Math.round(home.x*2)+5,Math.round(home.z*2))*6,home:null});
     home.lanternEntry=lights[lights.length-1]; }
   // shelf on the back wall, the hearth side
-  put(a-1.35,-b+.2,1.3,1.7,.32,.85,'wood'); put(a-1.55,-b+.22,.22,.2,.2,1.3,'dark'); put(a-1.15,-b+.22,.18,.26,.18,1.33,'amber');
+  { const [px,pz]=at((a-1.35)*flip,-b+.2), boards=[.12,.62,1.1], c=kitShelves(px,0,pz,1.3,1.68,.32,ry,boards), W=['jar','bowl','books','bottle','jar','upright'], pick=kitHash(px,pz)*40|0;
+    boards.forEach((v,j)=>{ for(let i=0;i<3;i++)kitWare(c,W[(pick+i*2+j)%6],(i-1)*.36,v,0,1,pick+i+j*3); }); c.done(); }
   solid(a-1.35,-b+.2,1.3,.32);
   // rug
-  put(tx*.3,b*.25,2.1,.03,1.3,.115,'cloth');
+  { const [px,pz]=at(tx*.3*flip,b*.25); interiorRug(px,pz,2.1,1.3,'cloth',ry,.115); }
   // Where the people who live here spend the still hours, and how: crouched
   // at the fire, sat on a stool at the table, asleep in the bed.
   // [x, z, facing, pose, height] in the world. Since r116 they are posed, not
@@ -74273,14 +74508,17 @@ function shopNoun(shop){ return SHOP_KINDS[shop.kind].generic.replace(/^an? /,''
 // One item of a trade's stock, at a point on a shelf or a counter. Shapes echo
 // what the stall used to lay out, but stand anywhere, at any height.
 function stockItem(kind,i,x,y,z,ry){
-  if(kind==='baker')aBox(.34,.16,.22,x,y+.08,z,'wood',ry+i*.35);
-  else if(kind==='grocer'){ aBox(.42,.28,.34,x,y+.14,z,i%2?'cloth':'wood',ry); if(i%3===0)aCone(.16,.16,6,x,y+.36,z,'foliage'); }
-  else if(kind==='chandler'){ aCyl(.045,.05,.34,6,x,y+.17,z,'wall2'); if(i%3===0)aBox(.05,.07,.05,x,y+.38,z,'amber'); }
-  else if(kind==='draper')aCyl(.13,.13,.62,8,x,y+.31,z,i%2?'cloth':'brick');
-  else if(kind==='ironmonger'){ if(i%3===0)aCyl(.17,.21,.24,8,x,y+.12,z,'dark'); else aBox(.07,.5,.07,x,y+.25,z,'dark',ry+i*.25); }
-  else if(kind==='saddler'){ if(i%2)aCyl(.2,.2,.08,10,x,y+.04,z,'wood'); else aBox(.4,.2,.28,x,y+.1,z,'brick',ry); }
-  else if(kind==='bookseller'){ const tall=2+(i%3); for(let j=0;j<tall;j++)aBox(.3,.07,.22,x,y+.04+j*.075,z,['cloth','dark','brick'][(i+j)%3],ry+j*.12); }
-  else aCyl(.06,.07,.2,6,x,y+.1,z,i%2?'arcane':'amber');                       // apothecary jars
+  const b=kitAt(x,y,z,ry), n=i+Math.floor(kitHash(x,z)*20);
+  if(kind==='baker'){ kitWare(b,'loaf',0,0,0,1.05,n); if(i%2)kitWare(b,'loaf',.04,.1,.02,.85,n+3); }
+  else if(kind==='grocer'){ if(i%2)b.turned('cloth',[[.13,0],[.17,.05],[.16,.16],[.08,.24],[.12,.3],[0,.28]],8,0,0,0,{lump:a=>1+.06*Math.sin(a*3+n)}); else { b.box('wood',.36,.16,.3,0,.08,0,{top:[1.12,1.12],skip:[2]}); for(let j=0;j<5;j++)b.turned(n%3?'foliage':'brick',[[.02,0],[.07,.04],[.06,.1],[0,.12]],6,(j%3-1)*.11,.12+(j>2?.05:0),(j%2-.5)*.13); } }
+  else if(kind==='chandler'){ for(let j=0;j<3;j++)b.turned('wall2',[[.038,0],[.034,.2+.07*((j+n)%3)],[0,.215+.07*((j+n)%3)]],7,(j-1)*.1,0,(j%2)*.06); if(i%3===0)b.flame(-.1,.22+.07*(n%3),0,.018,.09); }
+  else if(kind==='draper'){ const key=['cloth','brick','slate','wall2'][n%4]; for(const [u,v] of i%2?[[-.1,.1],[.1,.1],[0,.27]]:[[0,.1]])b.turned(u?key:'cloth',[[0,-.24],[.09,-.24],[.1,-.2],[.1,.2],[.09,.24],[0,.24]],8,u,v,0,{r:[Math.PI/2,0,0]}).turned('wood',[[.022,.2],[.022,.29],[0,.29]],5,u,v,0,{r:[Math.PI/2,0,0]}); }
+  else if(kind==='ironmonger'){ if(i%3===0)b.turned('dark',[[.13,0],[.17,.04],[.18,.17],[.165,.2],[.19,.22],[.16,.22],[.15,.06],[0,.05]],9,0,0,0); else if(i%3===1)b.box('wood',.045,.36,.04,0,.18,0,{r:[0,0,.12]}).box('dark',.2,.08,.08,-.03,.39,0,{r:[0,0,.12]}); else { b.box('wood',.3,.1,.2,0,.05,0,{skip:[2]}); for(let j=0;j<5;j++)b.box('dark',.03,.17,.03,(j-2)*.05,.12,(j%2-.5)*.08,{r:[j-2,0,(j-2)*.3]}); } }
+  else if(kind==='saddler'){ if(i%2)for(let j=0;j<3;j++)b.turned('wood',[[.11,0],[.17-.01*j,0],[.17-.01*j,.035],[.11,.035]],10,0,j*.036,0); else b.turned('brick',[[0,-.2],[.13,-.2],[.105,0],[.15,.2],[0,.2]],10,0,.05,0,{r:[Math.PI/2,0,0],sq:[1.15,1]}).box('dark',.36,.02,.06,0,.175,.02).turned('dark',[[.03,0],[.05,.05],[0,.08]],6,0,.16,.17); }
+  else if(kind==='bookseller'){ kitWare(b,i%3?'upright':'books',0,0,0,1.15,n); }
+  // apothecary: jars with a dark shoulder and a cork, the draught glowing in them
+  else { const tall=n%3?.13:.2, g=i%2?'arcane':'amber'; b.turned(g,[[.05,.01],[.07,.03],[.07,tall],[0,tall]],8,0,0,0).turned('dark',[[.074,0],[.074,.025],[0,.025]],8,0,0,0).turned('dark',[[.074,tall],[.03,tall+.05],[.03,tall+.08],[0,tall+.08]],8,0,0,0).turned('wood',[[.026,tall+.08],[.03,tall+.12],[0,tall+.12]],6,0,0,0); }
+  b.done();
 }
 // Counter across the middle of the room, keeper behind it, stock on the back and
 // side walls. Laid out in the room's own frame (lx across, lz toward the door)
@@ -74294,12 +74532,14 @@ function furnishShop(home,at){
   const stock=(i,lx,lz,y)=>{ const [px,pz]=at(lx*flip,lz); stockItem(kind,i,px,y,pz,ry); };
   const cz=-b*.28;                                                             // the counter's middle
   // the counter: a body, a top worn pale, and the stock laid along it
-  put(0,cz,2*a-.1,.95,.8,.475,'wood'); put(0,cz,2*a,.1,.95,1.0,'dark');
+  { const b=kitAt(...(p=>[p[0],0,p[1]])(at(0,cz)),ry), W=2*a-.1, n=Math.max(3,Math.round(W/.85));
+    b.box('wood',W,.95,.72,0,.475,0).box('wood',W,.13,.84,0,.065,0).box('wood',W,.07,.8,0,.87,0).box('dark',2*a,.055,.95,0,1.0225,0).box('wood',2*a,.05,.9,0,.975,0);
+    for(let i=0;i<=n;i++)b.box('wood',.1,.74,.8,-W/2+.05+i*(W-.1)/n,.49,0,{skip:[2,3]}); b.done(); }
   solid(0,cz,2*a-.1,.85);
   for(let i=0;i<7;i++)stock(i,-a+.9+i*((2*a-1.8)/6),cz+.05,1.05);
   // shelves along the back wall: three boards, stocked
   const backZ=-b+.28;
-  put(0,backZ,2*a-.6,1.9,.4,.95,'wood');
+  { const [px,pz]=at(0,backZ+.03); kitShelves(px,0,pz,2*a-.6,1.98,.42,ry,[]).done(); }
   for(const y of[.55,1.05,1.55]){
     put(0,backZ+.06,2*a-.5,.06,.5,y,'dark');
     const n=Math.max(4,Math.floor((2*a-1.4)/.42));
@@ -74316,7 +74556,7 @@ function furnishShop(home,at){
   const sideFrom=cz+1.2, sideTo=b-2.1, sideLen=sideTo-sideFrom, sideZ=(sideFrom+sideTo)/2, sideX=a-.24;
   const [sidePx,sidePz]=at(sideX*flip,sideZ);
   if(sideLen>1.1&&!onRoad(sidePx,sidePz,.3)){
-    put(sideX,sideZ,.4,1.7,sideLen,.85,'wood');
+    kitShelves(sidePx,0,sidePz,sideLen,1.92,.42,ry-flip*Math.PI/2,[]).done();
     for(const y of[.5,1.0,1.5]){
       put(sideX-.02,sideZ,.5,.06,sideLen-.1,y,'dark');
       for(let i=0;i<Math.floor(sideLen/.42);i++)stock(i+1,sideX-.02,sideFrom+.3+i*.42,y+.03);
@@ -74326,8 +74566,8 @@ function furnishShop(home,at){
   // a barrel and a crate either side of the door, out of the way of the walk in
   for(const side of[-1,1]){
     const [bx,bz]=at(side*(HOME_DOOR_W/2+.55)*flip,b-.55);
-    if(side<0){ aCyl(.34,.38,.86,8,bx,.53,bz,'wood'); addCollider(bx,bz,.42); }
-    else { aBox(.7,.6,.7,bx,.4,bz,'wood',ry); addCollider(bx,bz,.5); }
+    if(side<0){ kitBarrel(bx,.1,bz,.38,.86); addCollider(bx,bz,.42); }
+    else { kitCrate(bx,.1,bz,.64,ry); addCollider(bx,bz,.5); }
   }
   // the lamp over the counter, in the light budget only while you are inside
   const [lx,lz]=at(0,cz+.1);
@@ -74595,7 +74835,7 @@ function avenueMonument(x,z,ry,side,kind){
   if(!clear)return false;
   aBox(6.0,.45,3.4,bx,.22,bz,'stone',ry);
   if(kind===0){ aCyl(1.5,1.9,1.1,8,bx,.95,bz,'stone'); aCyl(.55,.7,2.0,8,bx,2.4,bz,'stone');
-    aBox(1.3,.3,1.3,bx,3.5,bz,'amber',ry); }
+    const f=kitAt(bx,3.4,bz,ry); f.turned('dark',[[.55,0],[.95,.28],[1.0,.4],[.86,.4],[0,.2]],10,0,0,0).fire(0,.24,0,1.9); f.done(); }
   else if(kind===1){ aBox(2.0,3.2,2.0,bx,2.0,bz,'stone',ry); aCone(1.7,2.2,4,bx,4.6,bz,'slate',ry+Math.PI/4);
     aBox(.55,.9,.12,bx+acrossX*1.02,2.2,bz+acrossZ*1.02,'arcane',ry); }
   else { aCyl(1.2,1.5,3.6,6,bx,1.8,bz,'stone'); aCone(1.9,1.6,6,bx,4.2,bz,'slate');
@@ -81677,6 +81917,7 @@ function loop(){ requestAnimationFrame(loop);
   followMoonShadow();
   cullLights(t);
   lodVillagers(t);
+  MATS.fire.emissiveIntensity=KIT_FIRE_GLOW*(1+.07*Math.sin(t*7.3)+.05*Math.sin(t*19.7+1));   // (r196) every painted flame breathes
   for(const fire of hearthFires){
     const position=fire.plume.geometry.attributes.position;
     for(let i=0;i<fire.rise.length;i++){
