@@ -8,7 +8,7 @@
 // prices, jobs, drawers, graves, rents, the debt) is the game's own code.
 const core = require('./life-core');
 const LIVES = +process.argv[2] || 40, DAYS = +process.argv[3] || 80, only = process.argv[4];
-const RUN = 6.2, WIND = 1.35;                                   // metres a second, and how much longer a street is than a line
+const RUN = 10.5, WIND = 1.35;                                   // metres a second, and how much longer a street is than a line
 
 function life(kind, seed) {
   const { L, W } = core(), r = L.rng(L.hash('bot', kind, seed)), S = L.newLife(L.hash('life', seed));
@@ -88,6 +88,6 @@ const KINDS = {
 const mid = a => { const s = a.filter(v => v !== null && v !== undefined).sort((p, q) => p - q); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const n0 = v => v === null || v === undefined ? '-' : Math.round(v).toLocaleString('en-US');
 console.log('player'.padEnd(22) + ['lost', 'day lost', 'debt gone', '1st door', 'day 10', 'day 20', 'day 40', 'day ' + DAYS, 'seat', 'deaths', 'arrests'].map(h => h.padStart(10)).join(''));
-for (const k in KINDS) { if (only && !k.includes(only)) continue; const runs = []; for (let i = 0; i < LIVES; i++) runs.push(life(KINDS[k], i)); const at = d => mid(runs.map(q => q.at[d])), over = runs.filter(q => q.over);
+for (const k in KINDS) { if (only && !(only === "burglar" ? k === only : k.includes(only))) continue; const runs = []; for (let i = 0; i < LIVES; i++) runs.push(life(KINDS[k], i)); const at = d => mid(runs.map(q => q.at[d])), over = runs.filter(q => q.over);
   console.log(k.padEnd(22) + [Math.round(over.length / LIVES * 100) + '%', n0(mid(over.map(q => q.over))), n0(mid(runs.map(q => q.cleared))), n0(mid(runs.map(q => q.firstDoor))), n0(at(10)), n0(at(20)), n0(at(40)), n0(mid(runs.map(q => q.worth))), n0(mid(runs.map(q => q.seat))), n0(mid(runs.map(q => q.deaths))), n0(mid(runs.map(q => q.arrests)))].map(h => String(h).padStart(10)).join(''));
   if (process.env.BY) { const sum = {}; for (const q of runs) for (const w in q.by) sum[w] = (sum[w] || 0) + q.by[w] / q.day / LIVES; console.log('   a day: ' + Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([w, v]) => w + ' ' + Math.round(v)).join(', ')); } }

@@ -24,8 +24,8 @@ const Watchmen=(()=>{
       if(sees&&t>grace&&!UI.isOpen()){ if(wanted()){ if(m.mode!=='chase'){ m.mode='chase'; m.think=0; Sound.play('whistle',{x:m.x,y:1.6,z:m.z}); say(m.f.name+': “'+L.pick(['You! Stand where you are!','That’s the one! Hold there!','In the name of Northwatch, stand!'],Math.random)+'”',2600); } lastSeen={x:player.x,z:player.z,t}; }
         else if(d<4.2&&!m.asked&&L.heat(World.wardHere())>14&&L.hotHeld().length&&!L.graft('gullet')){ m.asked=true; if(Math.random()<.55){ m.mode='chase'; wantAt=t+14; S.bounty+=10; say(m.f.name+': “What’s in the bag?”',2600); } } }
       let speed=1.45, tx=null, tz=null;
-      if(m.mode==='chase'){ speed=7.6; if(sees||lastSeen&&t-lastSeen.t<2.5){ tx=player.x; tz=player.z; } else if(lastSeen&&t-lastSeen.t<14){ m.mode='go'; m.think=0; } else m.mode='walk'; if(inside)m.mode='go'; }
-      if(m.mode==='go'){ speed=3.4; if(m.think<=0&&lastSeen){ m.think=3; route(m,lastSeen.x,lastSeen.z); } if(!lastSeen||t-lastSeen.t>22){ m.mode='walk'; m.path=null; } }
+      if(m.mode==='chase'){ speed=10.6; if(sees||lastSeen&&t-lastSeen.t<2.5){ tx=player.x; tz=player.z; } else if(lastSeen&&t-lastSeen.t<14){ m.mode='go'; m.think=0; } else m.mode='walk'; if(inside)m.mode='go'; }
+      if(m.mode==='go'){ speed=4.6; if(m.think<=0&&lastSeen){ m.think=3; route(m,lastSeen.x,lastSeen.z); } if(!lastSeen||t-lastSeen.t>22){ m.mode='walk'; m.path=null; } }
       if(m.mode==='chase'&&tx!==null){ if(d<13&&P.npcPathClear(m.x,m.z,tx,tz,.3))m.path=null; else if(m.think<=0){ m.think=.9; route(m,tx,tz); } if(d<1.65){ m.mode='walk'; grace=t+7; Trouble.arrest(); continue; } }
       if(m.mode==='walk'&&!m.path&&m.think<=0){ m.think=2; const a=Math.random()*6.283,r=22+Math.random()*30; const x=m.x+Math.cos(a)*r,z=m.z+Math.sin(a)*r; if(x*x+z*z<W2&&E.onRoad(x,z,0)&&!P.colliderBlocked(x,z,.5))route(m,x,z); }
       if(m.path){ const p=m.path[m.pi]; if(p){ tx=p[0]; tz=p[1]; if(Math.hypot(tx-m.x,tz-m.z)<.6){ m.pi++; if(m.pi>=m.path.length)m.path=null; } } else m.path=null; }

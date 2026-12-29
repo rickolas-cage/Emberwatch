@@ -14,11 +14,10 @@ L.jobs=(()=>{
     script:{hall:'The Eastwall Scriptorium',who:'the under-librarian',kinds:['relic','steal','letter','grave']},
     ferr:  {hall:'Ferrier\'s Yard',      who:'the yard master',       kinds:['smuggle','goods','spoil','parcel']}
   };
-  const GRIM={name:1,organ:1,grave:1};
   const near=(list,x,z,lo,hi,r)=>{ const ok=list.filter(d=>{ const q=Math.hypot(d.x-x,d.z-z); return q>=lo&&q<=hi; }); return ok.length?L.pick(ok,r):L.pick(list,r); };
   function make(board,i,day=S.day){
     const B=BOARDS[board], r=L.rng(L.hash(S.seed,'job',board,day,i)), at=W.hall(B.hall)||{x:0,z:0,ward:'Old Vaneth'};
-    const rank=L.rank(), lift=1+rank*.26+Math.min(S.kept,40)*.008, kind=L.pick(B.kinds,r);
+    const rank=L.rank(), lift=.84+rank*.22+Math.min(S.kept,40)*.006, kind=L.pick(B.kinds,r);
     const J={id:board+day+'-'+i,board,kind,day,due:0,pay:0,rep:4,ward:null};
     const houses=W.houses(), folk=W.folk().filter(f=>!S.hollow[f.name]), shops=W.shops();
     const far=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -43,7 +42,7 @@ L.jobs=(()=>{
     else if(kind==='spoil'){ const s=near(shops,at.x,at.z,40,560,r); to(s); J.good=L.pick(L.SHOP_GOODS[s.trade_]||['bread'],r); J.pay=44+L.wardOf(s.ward).wealth*22+rank*18; J.due=2; J.title='Spoil the stock at '+J.place; J.text='A competitor is grieving in advance. '+L.cap(L.GOODS[J.good].name)+' will be dear in the morning, if that is any use to you.'; }
     else if(kind==='leaf'){ J.item=r()<.25+rank*.05?'rosin':'emberleaf'; J.n=J.item==='rosin'?1+Math.floor(r()*2):3+Math.floor(r()*5); J.home=board; J.pay=L.GOODS[J.item].base*J.n*1.45; J.due=3; J.title='Bring '+J.n+' × '+L.GOODS[J.item].name+' for the back room'; J.text='The house supply went up the chimney, along with the house supplier.'; }
     else if(kind==='name'){ const f=L.pick(folk,r); J.who=f.name; J.ward=f.ward; J.x=f.x; J.z=f.z; J.pay=190+rank*70; J.due=3; J.rep=6; J.title='Take the name of '+f.name; J.text='They will not be hurt. They will not be anything. Use the jar in the Still Hours, when they are asleep, or with nobody by.'; J.grim=true; }
-    J.pay=Math.round(J.pay*lift*(GRIM[kind]?1:1)); J.due+=day; return J;
+    J.pay=Math.round(J.pay*lift); J.due+=day; return J;
   }
   function board(id){ const b=S.board[id]; if(!b||b.day!==S.day){ const n=4, list=[]; for(let i=0;i<n;i++){ try{ const j=make(id,i); if(j&&!list.some(q=>q.title===j.title))list.push(j); }catch(e){ if(L.strict)throw e; } } S.board[id]={day:S.day,list}; } return S.board[id].list; }
   const LIMIT=()=>3+Math.min(3,Math.floor(L.rank()/2));

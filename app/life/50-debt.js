@@ -2,7 +2,7 @@
 L.debt=(()=>{
   const rate=()=>L.graft('debtknot')?.0125:.025;
   const EVERY=4;
-  const least=()=>Math.min(S.debt.amt,Math.max(25,Math.ceil(S.debt.amt*.1)));
+  const least=()=>Math.min(S.debt.amt,Math.max(25,Math.ceil(S.debt.amt*.12)));
   const credit=()=>Math.max(0,Math.round(150+Math.max(0,L.worth()+S.debt.amt)*.45-S.debt.amt));
   function pay(n){ n=Math.min(n,S.coin,Math.ceil(S.debt.amt)); if(n<=0||!L.pay(n,'debt'))return 0; S.debt.amt=Math.max(0,S.debt.amt-n); S.debt.paid+=n; if(S.debt.amt<1){ S.debt.amt=0; if(!S.flags.cleared){ S.flags.cleared=1; L.note('Your account at the Cold Assay stands at nothing. The clerk looks at you as if you had been taken off a shelf.'); } } return n; }
   function borrow(n){ n=Math.min(n,credit()); if(n<=0)return 0; owe(n); S.coin+=n; return n; }

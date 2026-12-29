@@ -31,7 +31,7 @@ const Toller=(()=>{
       if(m.mode==='hunt'&&t-m.seenAt>6){ m.mode='drawn'; m.think=0; }
       if(inside&&d<30&&m.mode==='hunt'){ m.mode='wait'; m.until=t+(S.home&&World.byRec.get(inside)?.key===S.home&&S.deeds[S.home]?.up.bell?1.5:15+Math.random()*14); m.tx=px; m.tz=pz; m.think=0; }
       if(m.mode==='wait'){ if(t>m.until||!inside){ m.mode=inside?'leave':'hunt'; m.seenAt=t; m.think=0; } }
-      let speed=m.mode==='hunt'?7.1:m.mode==='wait'?2.6:m.mode==='drawn'?3.7:2.1; speed*=1-lit*.52;
+      let speed=m.mode==='hunt'?9.4:m.mode==='wait'?2.8:m.mode==='drawn'?4.6:2.6; speed*=1-lit*.52;
       if(m.think<=0){ m.think=m.mode==='hunt'?.7:m.mode==='drawn'||m.mode==='wait'?2.2:9;
         if(m.mode==='walk'||m.mode==='leave'){ const spread=m.mode==='leave'?120:95-60*clock.k, a=Math.random()*6.283, r=spread*(.4+Math.random()*.6); const [x,z]=P.navPlace(L.clamp(px+Math.cos(a)*r,-370,370),L.clamp(pz+Math.sin(a)*r,-370,370)); route(m,x,z); if(m.mode==='leave')m.mode='walk'; }
         else if(m.tx!==undefined){ if(d<15&&P.npcPathClear(m.x,m.z,m.tx,m.tz,.3))m.path=[[m.tx,m.tz]],m.pi=0; else route(m,m.tx,m.tz); if(m.mode==='drawn'&&Math.hypot(m.x-m.tx,m.z-m.tz)<4)m.mode='walk'; } }

@@ -11,7 +11,7 @@ const Fishing=(()=>{
     return L.weighted(rows,Math.random,id=>L.FISH[id].odds*(L.FISH[id].base>24?good:1)*(L.FISH[id].junk&&FX.on('shoal')?.3:1)); }
   function offers(){ if(f||P.interior()||!(L.has('rod')||L.has('goodrod')))return []; const w=waterAt(); return w?[{x:player.x,z:player.z,r:2,bias:w.id==='well'?0:-1.5,label:'cast a line into '+L.WATERS[w.id]+(L.has('bait')?'':' (no bait)'),button:'FISH',act:()=>begin(w)}]:[]; }
   function begin(w){ const bait=L.has('bait'); if(bait)L.take('bait'); f={w,at:P.now(),bait,x:player.x,z:player.z,state:'wait',next:P.now()+wait(bait),pull:0,got:0,ten:.3}; float.position.set(w.x,w.y,w.z); float.visible=line.visible=rod.visible=true; Sound.play('splash',{x:w.x,y:w.y,z:w.z}); HUD.hint('Wait for the float to go under, then press E. Walk away to give up.'); }
-  const wait=b=>(3+Math.random()*11)*(b?.62:1.25)*(FX.on('shoal')?.35:1)*(L.graft('bellows')?.75:1);
+  const wait=b=>(2.5+Math.random()*9)*(b?.6:1.1)*(FX.on('shoal')?.35:1)*(L.graft('bellows')?.75:1);
   function stop(m){ if(!f)return; f=null; float.visible=line.visible=rod.visible=false; HUD.fish(null); HUD.hint(null); if(m)say(m,2600); }
   function key(down){ if(!f)return false; if(down){ if(f.state==='wait'){ Sound.play('reel'); f.next=P.now()+wait(false); f.nibble=true; } else if(f.state==='bite'){ f.state='fight'; f.id=choose(f.w.id); const F=L.FISH[f.id]; f.fight=F.fight*(L.has('goodrod')?.74:1); f.got=.12; f.ten=.34; f.surge=P.now()+1; f.pull=0; HUD.hint('Hold E to reel. Ease off before the line parts.'); } } f.held=down; return true; }
   function tick(t,dt){ if(!f)return; if(dist(f.x,f.z)>1.6||P.interior()||UI.isOpen()){ stop('You wind in.'); return; }
