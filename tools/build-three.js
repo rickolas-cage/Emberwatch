@@ -3,6 +3,8 @@
 //   cd tools/three-vendor && npm install      (once; pins three and esbuild)
 //   node tools/build-three.js                 (bundle + replace the engine in index.html)
 //   node tools/build-three.js --dry           (bundle only, report size, touch nothing)
+//   node tools/build-three.js --patch            (only put quietUnlit, below, into the engine
+//                                              already in index.html; needs no install)
 //   node tools/build-three.js --entry <js> --html <copy.html>
 //                                             (experiments: a different entry, into a copy)
 //
@@ -19,8 +21,6 @@
 const fs = require('fs');
 const path = require('path');
 const vendor = path.join(__dirname, 'three-vendor');
-const esbuild = require(path.join(vendor, 'node_modules', 'esbuild'));
-const threeVersion = require(path.join(vendor, 'node_modules', 'three', 'package.json')).version;
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? path.resolve(process.argv[i + 1]) : null; };
 // --entry and --html exist so a lighting or engine experiment can be built into
 // a scratch copy of the game without touching the live file.
@@ -31,7 +31,31 @@ const dry = process.argv.includes('--dry');
 const BEGIN = '<!-- three.js engine: begin -->';
 const END = '<!-- three.js engine: end -->';
 
+// The one change made to the library. three.js counts the lights in the key of
+// every shader program, also of materials that no light touches, so each flame,
+// spark and pane was compiled again for every number of lamps the city can have
+// lit. A material without lights is told there are none.
+const NO_LIGHTS = "globalThis.EMBER_NO_LIGHTS||(globalThis.EMBER_NO_LIGHTS={sun:[],directional:[],point:[],spot:[],spotLightMap:[],rectArea:[],hemi:[],sunShadowMap:[],directionalShadowMap:[],pointShadowMap:[],spotShadowMap:[],numSpotLightShadowsWithMaps:0,numLightProbes:0})";
+function quietUnlit(code) {
+  if (code.includes('EMBER_NO_LIGHTS')) return code;
+  let found = 0;
+  const out = code.replace(/function ([\w$]+)\(([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{(?=let [\w$]+=\5\.fog,)/g, (all, name, material, lights, shadows) => {
+    found++; const m = material;
+    return all + `if(!(${m}.lights===!0||${m}.isMeshStandardMaterial||${m}.isMeshLambertMaterial||${m}.isMeshPhongMaterial||${m}.isMeshToonMaterial||${m}.isShadowMaterial)){${lights}=${NO_LIGHTS};${shadows}=[]}`;
+  });
+  if (found !== 1) throw new Error('quietUnlit found getParameters ' + found + ' times; read WebGLPrograms.js again');
+  return out;
+}
+
 (async () => {
+  if (process.argv.includes('--patch')) {
+    const html = fs.readFileSync(HTML, 'utf8'), from = html.indexOf(BEGIN), to = html.indexOf(END);
+    if (from < 0 || to < from) throw new Error('no engine markers in ' + HTML);
+    fs.writeFileSync(HTML, html.slice(0, from) + quietUnlit(html.slice(from, to)) + html.slice(to));
+    console.log('engine patched'); return;
+  }
+  const esbuild = require(path.join(vendor, 'node_modules', 'esbuild'));
+  const threeVersion = require(path.join(vendor, 'node_modules', 'three', 'package.json')).version;
   const result = await esbuild.build({
     entryPoints: [ENTRY],
     // An entry outside three-vendor still resolves 'three' from here.
@@ -39,7 +63,7 @@ const END = '<!-- three.js engine: end -->';
     bundle: true, format: 'iife', minify: true, write: false,
     target: 'es2020', legalComments: 'inline', logLevel: 'warning'
   });
-  let code = result.outputFiles[0].text.trim();
+  let code = quietUnlit(result.outputFiles[0].text.trim());
   // An inline script ends at the first "</script", wherever it appears.
   if (/<\/script/i.test(code)) code = code.replace(/<\/script/gi, '<\\/script');
   const kb = (Buffer.byteLength(code) / 1024).toFixed(0);

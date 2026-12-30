@@ -21,8 +21,9 @@ function block() {
 function strip(html) { const a = html.indexOf(OPEN); if (a < 0) return html; const b = html.indexOf(CLOSE, a); if (b < 0) throw new Error('the closing marker is missing'); return html.slice(0, a) + html.slice(b + CLOSE.length).replace(/^\n/, ''); }
 function pack(html) { const bare = strip(html), at = bare.lastIndexOf('</body>'); if (at < 0) throw new Error('no </body>'); return bare.slice(0, at) + block() + bare.slice(at); }
 module.exports = { strip, pack, block, OPEN, CLOSE };
+const look = require('./build-look.js');
 if (require.main === module) {
-  const file = path.join(ROOT, 'app', 'renderer', 'index.html'), now = fs.readFileSync(file, 'utf8'), want = pack(now);
+  const file = path.join(ROOT, 'app', 'renderer', 'index.html'), now = fs.readFileSync(file, 'utf8'), want = look.pack(pack(now));
   if (process.argv.includes('--check')) { if (now !== want) { console.log('life layer: the packed copy is out of date; run node tools/build-life.js'); process.exit(1); } console.log('life layer: packed copy matches app/life (' + files.length + ' sources)'); }
-  else { fs.writeFileSync(file, want); console.log('life layer: packed ' + files.length + ' sources, ' + Math.round(block().length / 1024) + ' KB'); }
+  else { fs.writeFileSync(file, want); console.log('life layer: packed ' + files.length + ' sources, ' + Math.round(block().length / 1024) + ' KB'); console.log(look.said()); }
 }
