@@ -5341,6 +5341,7 @@ function tileWoodUV(g,w,h,d,slide){
   const uv=g.attributes.uv; if(!uv)return; const size=[w,h,d], long=w>=h&&w>=d?0:h>=d?1:2, axes=[[2,1],[2,1],[0,2],[0,2],[0,1],[0,1]], T=1.6, u0=Math.floor(slide*8)*15/128+.01;
   for(let f=0;f<6;f++){ const [a,b]=axes[f]; for(let i=0;i<4;i++){ const k=(f*4+i)*2, u=uv.array[k]*size[a]/T, v=uv.array[k+1]*size[b]/T;
     if(a===long){ uv.array[k]=v+u0; uv.array[k+1]=u+slide; } else { uv.array[k]=u+u0; uv.array[k+1]=v+slide; } } }
+  uv.needsUpdate=true;
 }
 function tileRadialUV(g,radiusAvg,h,masonry=false,foot=0){
   const uv=g.attributes.uv; if(!uv)return;
@@ -5574,7 +5575,7 @@ function kitChest(x,y,z,w,d,h,ry){
   const b=kitAt(x,y,z,ry), body=h*.58, r=d/2;
   b.box('wood',w,body-.05,d,0,.05+(body-.05)/2,0,{top:[1.02,1.03]});
   for(const i of[-1,1])for(const j of[-1,1])b.box('dark',.09,.07,.09,i*(w/2-.06),.035,j*(d/2-.06));
-  const lid=[[0,0],[1,0]], rise=(h-body)/r; for(const g of[0,.008]){ const k=g?'dark':'wood', sp=g?[[-.34*w,.05],[.34*w,.05]]:[[0,w*1.03]];
+  const rise=(h-body)/r; for(const g of[0,.008]){ const k=g?'dark':'wood', sp=g?[[-.34*w,.05],[.34*w,.05]]:[[0,w*1.03]];
     for(const [cx,l] of sp)b.turned(k,[[0,-l/2],[r*1.03+g,-l/2],[r*1.03+g,l/2],[0,l/2]],10,cx,body,0,{arc:[0,Math.PI],r:[0,0,Math.PI/2],sq:[rise,1]}); }
   for(const s of[-1,1])b.box('dark',.05,body-.04,d*1.045,s*.34*w,.05+(body-.05)/2,0,{skip:[2,3]});
   b.box('dark',w*1.035,.035,d*1.05,0,body-.01,0); b.box('dark',.15,.17,.03,0,body-.03,d*.53); b.box('stone',.05,.07,.02,0,body-.05,d*.55); b.done();
@@ -6492,10 +6493,10 @@ function coneAt(radius,height,x,z){
   for(let j=0;j<=UP;j++){ const t=j/UP, row=[]; for(let i=0;i<=SEG;i++){ const q=(i%SEG)/SEG, a=q*Math.PI*2, f=q*six.length, k=Math.floor(f), e=f-k, A=six[k%six.length], B=six[(k+1)%six.length], k0=A.k+(B.k-A.k)*e, bend=A.bend+(B.bend-A.bend)*e;
       const spur=Math.pow(Math.abs(Math.cos(f*Math.PI)),.7)-.45, fine=Math.pow(Math.abs(Math.cos(f*Math.PI*2+x)),.8)-.5;
       let r=radius*Math.pow(1-t,1.18)*(1+(k0-1)*(1-t)+bend*Math.sin(t*Math.PI)+(spur*.3+fine*.13*(1-t))*Math.sin(Math.PI*Math.min(1,t*.8+.25))); if(j&&j<UP)r*=.9+.2*n1(i%SEG,j*3.1);
-      let y=t*height+(j&&j<UP?(n1(j,(i%SEG)*1.7)-.5)*height*.045:0); const lx=Math.cos(a)*r+leanX*t*t, lz=Math.sin(a)*r+leanZ*t*t; row.push([lx*cs+lz*sn+x,y-6,-lx*sn+lz*cs+z,q,t]); } grid.push(row); }
+      let y=t*height+(j&&j<UP?(n1(j,(i%SEG)*1.7)-.5)*height*.045:0); const lx=Math.cos(a)*r+leanX*t*t, lz=Math.sin(a)*r+leanZ*t*t; row.push([lx*cs+lz*sn+x,y-6,-lx*sn+lz*cs+z,q,t,i/SEG]); } grid.push(row); }
   const face=(a,b,c)=>{ const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]], ny=u[2]*v[0]-u[0]*v[2], nl=Math.hypot(u[1]*v[2]-u[2]*v[1],ny,u[0]*v[1]-u[1]*v[0])||1, flat=Math.abs(ny)/nl, high=(a[1]+b[1]+c[1])/3;
     const snow=high>30&&flat>.34+Math.max(0,46-high)*.02, d=.8+.4*n1(a[3]*50,a[4]*40), C=snow?[.62*d,.68*d,.86*d]:[.21*d,.19*d,.27*d];
-    for(const p of[a,b,c]){ idx.push(P.length/3); P.push(p[0],p[1],p[2]); uv.push(p[3]*6,p[1]/14); col.push(...C); } };
+    for(const p of[a,b,c]){ idx.push(P.length/3); P.push(p[0],p[1],p[2]); uv.push(p[5]*6,p[1]/14); col.push(...C); } };
   for(let j=0;j<UP;j++)for(let i=0;i<SEG;i++){ const a=grid[j][i],b=grid[j][i+1],c=grid[j+1][i+1],d=grid[j+1][i]; face(a,c,b); if(j<UP-1)face(a,d,c); }
   const m=new THREE.BufferGeometry(); m.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); m.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); m.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); m.setIndex(idx); m.computeVertexNormals(); return m;
 }
@@ -74695,15 +74696,16 @@ function clearRooms(){
     const sides=[p=>p[0]-ax,p=>-p[0]-ax,p=>p[2]-bz,p=>-p[2]-bz,p=>p[1]-2.42,p=>.12-p[1]]; let cut=0;
     for(const key in bins)bins[key]=bins[key].filter(g=>{
       if(!g.boundingBox)g.computeBoundingBox(); const b=g.boundingBox; if(b.min.x>x+reach||b.max.x<x-reach||b.min.z>z+reach||b.max.z<z-reach||b.min.y>2.42||b.max.y<.12)return true;
-      const P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,I=g.index, out=[]; let changed=false;
-      const vert=i=>{ const dx=P.getX(i)-x,dz=P.getZ(i)-z; return [dx*co-dz*si,P.getY(i),dx*si+dz*co,N.getX(i),N.getY(i),N.getZ(i),U.getX(i),U.getY(i)]; };
-      for(let t=0;t<I.count;t+=3){ const tri=[vert(I.getX(t)),vert(I.getX(t+1)),vert(I.getX(t+2))];
+      const P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,C=g.attributes.color,I=g.index, out=[]; let changed=false;
+      const vert=i=>{ const dx=P.getX(i)-x,dz=P.getZ(i)-z,v=[dx*co-dz*si,P.getY(i),dx*si+dz*co,N.getX(i),N.getY(i),N.getZ(i),U.getX(i),U.getY(i)]; if(C)v.push(C.getX(i),C.getY(i),C.getZ(i)); return v; };
+      const count=I?I.count:P.count, at=t=>I?I.getX(t):t;
+      for(let t=0;t<count;t+=3){ const tri=[vert(at(t)),vert(at(t+1)),vert(at(t+2))];
         if(sides.some(f=>tri.every(p=>f(p)>=-1e-6))){ out.push(tri); continue; }
         let poly=tri; const kept=[]; for(const f of sides){ const o=[],n=[]; for(let i=0;i<poly.length;i++){ const p=poly[i],q=poly[(i+1)%poly.length],a=f(p),c=f(q); (a>=0?o:n).push(p); if(a>=0!==c>=0){ const m=p.map((v,k)=>v+(q[k]-v)*a/(a-c)); o.push(m); n.push(m); } } if(o.length>2)kept.push(o); poly=n; if(poly.length<3)break; }
         if(poly.length<3){ out.push(tri); continue; } changed=true; out.push(...kept); }
       if(!changed)return true; cut++; if(!out.length){ g.dispose(); return false; }
-      const pos=[],nor=[],uv=[],idx=[]; for(const f of out){ const s=pos.length/3; for(const p of f){ pos.push(x+p[0]*co+p[2]*si,p[1],z-p[0]*si+p[2]*co); nor.push(p[3],p[4],p[5]); uv.push(p[6],p[7]); } for(let i=1;i<f.length-1;i++)idx.push(s,s+i,s+i+1); }
-      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.boundingBox=null; return true; });
+      const pos=[],nor=[],uv=[],col=C?[]:null,idx=[]; for(const f of out){ const s=pos.length/3; for(const p of f){ pos.push(x+p[0]*co+p[2]*si,p[1],z-p[0]*si+p[2]*co); nor.push(p[3],p[4],p[5]); uv.push(p[6],p[7]); if(col)col.push(p[8],p[9],p[10]); } for(let i=1;i<f.length-1;i++)idx.push(s,s+i,s+i+1); }
+      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); if(col)g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx); g.boundingBox=null; return true; });
     if(!cut)continue;
     for(const {c} of near)(c.cuts||(c.cuts=[])).push(inside);
     for(const list of[CITY_WINDOWS,CITY_FRONTS])for(let i=list.length-1;i>=0;i--){ const p=list[i], out=list===CITY_FRONTS?p.d/2:0; if(!(list===CITY_FRONTS&&p.x===x&&p.z===z)&&(p.y===undefined||p.y<2.6)&&inside(p.x+Math.sin(p.ry)*out,p.z+Math.cos(p.ry)*out,.12))list.splice(i,1); }
@@ -76906,7 +76908,7 @@ function npcPropLantern(){
 // raised bands, and a clasp. The spine is up, where the hand holds it.
 function npcPropBook(color){
   const m=new NpcMesh(0,1), board=npcPaint(color,npcDarken(color,.3),NPC_TILE.leather,.2), page=npcPaint(0xd8cba4,0xb09a6a,NPC_TILE.stripeThin,.02), w=.024, hw=.115, hh=.082;
-  const slab=(x0,x1,y0,y1,z0,z1,p)=>{ const c=[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2], q=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
+  const slab=(x0,x1,y0,y1,z0,z1,p)=>{ const q=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
     for(let i=0;i<4;i++){ const a=q[i], b=q[(i+1)%4]; m.surf(1,1,false,(t,s)=>[a[0]+(b[0]-a[0])*t,y0+(y1-y0)*s,a[1]+(b[1]-a[1])*t],p,{flip:true}); }
     m.surf(1,1,false,(t,s)=>[x0+(x1-x0)*t,y1,z0+(z1-z0)*s],p,{flip:true}); m.surf(1,1,false,(t,s)=>[x0+(x1-x0)*t,y0,z0+(z1-z0)*s],p); };
   slab(-w,-w+.006,-hh*2,0,-hw,hw,board); slab(w-.006,w,-hh*2,0,-hw,hw,board); slab(-w+.006,w-.006,-hh*2+.008,-.004,-hw+.009,hw-.009,page);
@@ -77983,8 +77985,8 @@ function spellBarrier(x1,z1,x2,z2,radius=.18){
   const vx=x2-x1,vz=z2-z1,denominator=vx*vx+vz*vz; let hit=null;
   for(const collider of collidersAlong(x1,z1,x2,z2)){if(collider.open)continue;
     if(collider.box){ const ratio=spellBoxHit(collider,x1,z1,x2,z2,radius);
-      if(ratio!==null&&(!hit||ratio<hit.ratio))hit={x:x1+vx*ratio,z:z1+vz*ratio,ratio}; continue; }
-    const reach=collider.r+radius;let ratio=denominator?((collider.x-x1)*vx+(collider.z-z1)*vz)/denominator:0;ratio=Math.max(0,Math.min(1,ratio));const px=x1+vx*ratio,pz=z1+vz*ratio,dx=px-collider.x,dz=pz-collider.z;if(dx*dx+dz*dz<=reach*reach&&(!hit||ratio<hit.ratio))hit={x:px,z:pz,ratio};}
+      if(ratio!==null&&(!hit||ratio<hit.ratio)){ const hx=x1+vx*ratio,hz=z1+vz*ratio; if(!(collider.cuts&&collider.cuts.some(room=>room(hx,hz))))hit={x:hx,z:hz,ratio}; } continue; }
+    const reach=collider.r+radius;let ratio=denominator?((collider.x-x1)*vx+(collider.z-z1)*vz)/denominator:0;ratio=Math.max(0,Math.min(1,ratio));const px=x1+vx*ratio,pz=z1+vz*ratio,dx=px-collider.x,dz=pz-collider.z;if(dx*dx+dz*dz<=reach*reach&&(!hit||ratio<hit.ratio)&&!(collider.cuts&&collider.cuts.some(room=>room(px,pz))))hit={x:px,z:pz,ratio};}
   return hit;
 }
 function spellVillagerBarrier(x1,y1,z1,x2,y2,z2,radius=.22){const vx=x2-x1,vz=z2-z1,denominator=vx*vx+vz*vz;let hit=null;for(const npc of villagers){const nx=npc.g.position.x,nz=npc.g.position.z;let ratio=denominator?((nx-x1)*vx+(nz-z1)*vz)/denominator:0;ratio=Math.max(0,Math.min(1,ratio));const px=x1+vx*ratio,py=y1+(y2-y1)*ratio,pz=z1+vz*ratio,dx=px-nx,dz=pz-nz;if(py<.42||py>2.35)continue;if(dx*dx+dz*dz<(.48+radius)**2&&(!hit||ratio<hit.ratio))hit={x:px,y:py,z:pz,ratio,npc};}return hit;}
@@ -78979,7 +78981,7 @@ function loopNear(x,z,seed,spread=6,stops=3){
 function houseColliderNear(x,z){
   let best=null,bestD=Infinity;
   for(const collider of colliders){
-    if(collider.wall||collider.door)continue;
+    if(collider.wall||collider.door||(collider.cuts&&collider.cuts.some(room=>room(x,z))))continue;
     const reach=collider.box?Math.hypot(collider.hw,collider.hd):collider.r;
     // A house, not a bollard and not the keep.
     if(reach<2.4||reach>16)continue;
