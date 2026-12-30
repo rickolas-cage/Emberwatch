@@ -21,9 +21,9 @@ stop a real heat cycle.
 ## Play it
 
 - **In your browser:** [play it here](https://rickolas-cage.github.io/Emberwatch/)
-  in Chrome or Edge on a computer. It is about 9 MB and takes a few seconds to
-  build the city. This is the game as it stands on `main`, so it can be newer
-  than the latest release.
+  in Chrome or Edge on a computer, or on a phone with the touch controls. It is
+  about 9 MB and takes a few seconds to build the city. This is the game as it
+  stands on `main`, so it can be newer than the latest release.
 - **Any revision, in a browser:** every revision is a
   [release](../../releases) with the game attached as one `.html` file.
   Download it and open it in Chrome or Edge. The latest is
