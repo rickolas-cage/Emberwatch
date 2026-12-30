@@ -115,7 +115,7 @@ const Dreams=(()=>{
   function bed(D,got){ if(D.bed){ Move.to(D.bed[0],D.bed[1]); E.look(D.bed[2],0); } night(D.key,got,D.after_,D.tier); setTimeout(()=>shroud(false,veil.style.background),1250); }
   function night(key,got,after,tier=0){ if(key&&!S.deeds[key])key=null; through=true; try{ Home.sleep(key,()=>{ S.dreams.asleep=null; if(got&&!S.over)R.settle(got); after&&after(); },tier); } finally{ through=false; } }
   // Asked by Home.sleep, before anything else happens. True: a dream has it.
-  function take(key,after,tier=0){ if(through)return false; if(cur)return true; if(!on()||S.over||P.isTouch||!S.dreams||!S.dreams.on)return false; const id=R.tonight(); return !!id&&!!DEF[id]&&start(id,key,after,tier); }
+  function take(key,after,tier=0){ if(through)return false; if(cur)return true; if(!on()||S.over||!S.dreams||!S.dreams.on)return false; const id=R.tonight(); return !!id&&!!DEF[id]&&start(id,key,after,tier); }
   Ext.clear.push(()=>{ if(!cur)return; strike(); shroud(false); if(S&&S.dreams)S.dreams.asleep=null; });
   // A page closed in the middle of a dream: the night is still owed, and is paid on opening.
   P.hooks.frame.push(t=>{ if(!on()||cur)return; if(resumed){ if(S.dreams&&S.dreams.asleep)S.watch=S.dreams.asleep.watch; return; } if(t<1)return; resumed=true; const q=S.dreams&&S.dreams.asleep; if(!q||S.over)return; S.watch=q.watch; night(q.key,{id:q.id,won:false,how:'broken'}); });

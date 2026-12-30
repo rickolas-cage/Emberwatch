@@ -5,7 +5,7 @@ const T=LOOK.title={up:false}; let from=0, going=0, h0=0, ground=null, box=L;
 const body=document.body.classList, typing_=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'');
 // A probe that drives the page is let straight in, and so is somebody whose
 // graphics card fell over a moment ago: neither of them asked for a curtain.
-const curtain=!navigator.webdriver&&!isTouch||/[?&#]title/.test(location.href);
+const curtain=!navigator.webdriver||/[?&#]title/.test(location.href);
 T.show=(b=L)=>{ box=b;
   if(!box.isConnected)return; T.up=true; box.style.opacity=''; box.classList.add('title'); body.add('title-up'); from=clock.getElapsed(); going=0;
   const menu=document.createElement('nav'); menu.className='tt-menu'; box.appendChild(menu);

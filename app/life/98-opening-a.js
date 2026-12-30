@@ -35,7 +35,7 @@ const Opening=(()=>{
 
   // ---- what is laid over the picture. Everything is lit by the clock of the
   // sequence and not by the page's own, so it can be stopped and looked at.
-  const stage=el('<div id="opStage" aria-live="polite"><div class="op-lids"></div><div class="op-vig"></div><div class="op-black"></div><canvas class="op-seam" width="300" height="120"></canvas><div class="op-card"><b></b><span></span></div><div class="op-bar op-top"></div><div class="op-bar op-foot"><i>any key skips this</i></div><div class="op-bill"></div></div>');
+  const stage=el('<div id="opStage" aria-live="polite"><div class="op-lids"></div><div class="op-vig"></div><div class="op-black"></div><canvas class="op-seam" width="300" height="120"></canvas><div class="op-card"><b></b><span></span></div><div class="op-bar op-top"></div><div class="op-bar op-foot"><i>'+(P.isTouch?'tap to skip this':'any key skips this')+'</i></div><div class="op-bill"></div></div>');
   document.body.append(stage); const [lids,vig,black,seam,card,top_,foot,bill]=stage.children, big=card.firstChild, small=card.lastChild, hintEl=foot.firstChild, sg=seam.getContext('2d');
   const show=(e,v)=>{ const s=v<=.002?'0':String(Math.round(v*1000)/1000); if(e.style.opacity!==s){ e.style.opacity=s; e.style.visibility=s==='0'?'hidden':'visible'; } };
   function bars(k){ const y='scaleY('+k.toFixed(3)+')'; if(top_.style.transform!==y){ top_.style.transform=y; foot.style.transform=y; } }
