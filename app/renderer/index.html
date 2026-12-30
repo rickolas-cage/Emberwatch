@@ -4952,7 +4952,7 @@ renderer.info.autoReset=false;
 // point at. `EMBER.frameCost` reads it.
 // What the life layer (app/life, packed in at the end of this file) adds to the
 // city's own loop. Empty unless that layer fills them.
-const LIFE_HOOKS={frame:[],late:[],overlay:[],offers:[],door:[],label:[],choices:[],cast:[],watch:[]};
+const LIFE_HOOKS={frame:[],late:[],overlay:[],offers:[],door:[],label:[],choices:[],cast:[],watch:[],stick:[]};
 const FRAME_COST={nav:0,villagers:0,render:0,watch:0,shelter:0,meetings:0,walk:0,anchor:0,rooms:0};
 // (r167) Where the Rain Oath knight kneels, set by placeRainOath; he is built
 // after the residents' kit, which he is made from (see "// <<< NPC KIT").
@@ -83625,7 +83625,7 @@ window.EMBER={kit:{fronts:CITY_FRONTS,lanterns:CITY_LANTERNS,lots:CITY_LOTS,shop
   parts:{THREE,addDeck,sky:{dome:skyDome,stars:starField,uniforms:auroraUniforms},hemi,moon,grade:CINEMATIC_LOOK,canon:VISUAL_CANON,dropLamps:group=>{ for(let i=lights.length-1;i>=0;i--){ let o=lights[i].light; while(o&&o!==group)o=o.parent; if(o===group)lights.splice(i,1); } lightCullAt=-1; },hooks:LIFE_HOOKS,mats:MATS,toast:showGameToast,interior:()=>activeInterior,syncInterior:()=>syncActiveInterior(),wardAt,landmarks:VANETH_LANDMARKS,wildSites:WILD_SITES,headstone:headstoneFor,
     surfaceAt,colliderBlocked,cellBlocked,colliderContains,collidersNearPoint,npcPathClear,spellBarrier,navPlace,spells,cellPocket:CELL_POCKET,
     folkFigure,poseAtHome,seatFolk,seatHousehold,ensureCell,shopName,shopsOpen:()=>shopsOpen,doorLocked,writeDialogue,openDialogue,closeDialogue,
-    dialogueNpc:()=>activeDialogueNpc,clearKeys:clearPressedKeys,keys,isTouch,yaw:()=>yaw,pitch:()=>pitch,sound:SOUND,soundPanner,soundNoise,bellVoice:soundBellVoice,bells:()=>BELLS,
+    dialogueNpc:()=>activeDialogueNpc,clearKeys:clearPressedKeys,cast,keys,isTouch,yaw:()=>yaw,pitch:()=>pitch,sound:SOUND,soundPanner,soundNoise,bellVoice:soundBellVoice,bells:()=>BELLS,
     watchClock:()=>({index:watchIndex,k:((clock.getElapsed()+watchOffset)/WATCH_SECONDS)%1,seconds:WATCH_SECONDS}),now:()=>clock.getElapsed(),seed:WORLD_SEED,rainLevel:()=>VISUAL_CANON.rain?VISUAL_CANON.rain.level:0},
   overlayOpen:()=>anyOverlayOpen(),lampLight,lampPower,LAMP_REACH,bloom:BLOOM,obstructions:auditRoadObstructions,flow:residentFlowReport};
 
@@ -83643,7 +83643,7 @@ function loop(){ requestAnimationFrame(loop);
   const dt=Math.min(frameBudget,0.05),t=clock.getElapsed(); frameBudget=0; if(SPARE.length)spareWork(dt); thinCells(t); if(!DETAIL.chosen)firstLook(performance.now()/1000);
   let f=0,r=0;
   if(keys['KeyW']||keys['ArrowUp'])f+=1; if(keys['KeyS']||keys['ArrowDown'])f-=1; if(keys['KeyD']||keys['ArrowRight'])r+=1; if(keys['KeyA']||keys['ArrowLeft'])r-=1;
-  const uiOpen=anyOverlayOpen(); if(!uiOpen&&(stickVec.x||stickVec.y)){ f+=-stickVec.y; r+=stickVec.x; } if(uiOpen){f=0;r=0;}
+  const uiOpen=anyOverlayOpen(); if(!uiOpen&&(stickVec.x||stickVec.y)&&!LIFE_HOOKS.stick.some(taken=>taken())){ f+=-stickVec.y; r+=stickVec.x; } if(uiOpen){f=0;r=0;}
   const mag=Math.hypot(f,r),moving=mag>0.06;
   const fwdX=-Math.sin(yaw),fwdZ=-Math.cos(yaw),rgtX=Math.cos(yaw),rgtZ=-Math.sin(yaw);
   if(moving){ let mx=fwdX*f+rgtX*r,mz=fwdZ*f+rgtZ*r; const ml=Math.hypot(mx,mz); mx/=ml; mz/=ml;
@@ -86304,7 +86304,7 @@ const T=LOOK.title={up:false}; let from=0, going=0, h0=0, ground=null, box=L;
 const body=document.body.classList, typing_=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'');
 // A probe that drives the page is let straight in, and so is somebody whose
 // graphics card fell over a moment ago: neither of them asked for a curtain.
-const curtain=!navigator.webdriver&&!isTouch||/[?&#]title/.test(location.href);
+const curtain=!navigator.webdriver||/[?&#]title/.test(location.href);
 T.show=(b=L)=>{ box=b;
   if(!box.isConnected)return; T.up=true; box.style.opacity=''; box.classList.add('title'); body.add('title-up'); from=clock.getElapsed(); going=0;
   const menu=document.createElement('nav'); menu.className='tt-menu'; box.appendChild(menu);
@@ -95479,7 +95479,7 @@ Knell.press=(()=>{
   function pressed(e){ if(!T||T.busy||T.aim)return; const c=e.target.closest('.kn-card'); T.dragged=false; if(c&&c._w?.hand){ T.press={u:c._u,e:c,x:e.clientX,y:e.clientY}; if(e.button===2){ T.press=null; T.sel=c._u; lay(c._u,1); } } else if(e.button===2&&T.aim){ T.aim=null; mark(); } }
   function moved(e){ if(!T)return; const c=e.target.closest?.('.kn-card'); hover(T.drag?null:c); if(!T.press)return; if(!T.drag&&Math.hypot(e.clientX-T.press.x,e.clientY-T.press.y)>9){ T.drag=T.press; T.sel=T.press.u; mark(); T.st.classList.add('kn-drag'); T.drag.e.classList.add('held'); } if(T.drag){ const [x,y]=at(e); place(T.drag.e,x,y,1.02,0,90); const z=y<620&&y>370?(x>1090?'down':'up'):null; T.over_=z; T.part('.kn-zone.up').classList.toggle('hot',z==='up'); T.part('.kn-zone.down').classList.toggle('hot',z==='down'); } }
   function dropped(){ if(!T)return; T.press=null; if(!T.drag)return; const d=T.drag; T.drag=null; T.dragged=true; setTimeout(()=>{ if(T)T.dragged=false; },30); T.st.classList.remove('kn-drag'); d.e.classList.remove('held'); for(const z of T.st.querySelectorAll('.kn-zone'))z.classList.remove('hot'); const w=d.e._w; place(d.e,w.x,w.y,w.s,w.r,w.z); if(T.over_)lay(d.u,T.over_==='down'?1:0); else { T.sel=null; mark(); } }
-  function hover(c){ if(c===T.hover)return; T.hover=c; const id=c&&c.dataset.id&&!(c._w?.theirs)&&!(c.classList.contains('down')&&c._p===1)?c.dataset.id:null; if(!id||c.classList.contains('going')){ tip.classList.remove('on'); if(T.sel===null&&T.pull){ T.pull=0; T.pulled=0; ropeDraw(T.now); } return; }
+  function hover(c){ if(!c&&P.isTouch&&T.sel!==null)return; if(c===T.hover)return; T.hover=c; const id=c&&c.dataset.id&&!(c._w?.theirs)&&!(c.classList.contains('down')&&c._p===1)?c.dataset.id:null; if(!id||c.classList.contains('going')){ tip.classList.remove('on'); if(T.sel===null&&T.pull){ T.pull=0; T.pulled=0; ropeDraw(T.now); } return; }
     const q=D[id], w=c._w, g=T.g, hand=!!w?.hand; tip.innerHTML='<canvas></canvas><p>'+(w&&w.c?(w.c.d?'Your secret. ':'')+'Weighs '+w.c.w+(w.c.w!==w.c.base?', from '+w.c.base:'')+(w.c.k?'. Locked':'')+'.':'')+'</p>'+words(q); paint(tip.firstChild,Knell.card(id,c._p===0?T.looks(id):{}),264); tip.classList.add('on'); if(hand&&!T.busy&&g.ask<0&&T.sel===null&&K.canUp(g,0,q)){ T.pull=Math.min(g.rope,K.tugOf(g,0,q)); T.pulled=T.pull; ropeDraw(T.now); } }
   // ---- the paper that comes down over the table
   // Enter presses whatever button is the point of it; Esc goes back, where there is a back.
@@ -97260,7 +97260,7 @@ const Dreams=(()=>{
   function bed(D,got){ if(D.bed){ Move.to(D.bed[0],D.bed[1]); E.look(D.bed[2],0); } night(D.key,got,D.after_,D.tier); setTimeout(()=>shroud(false,veil.style.background),1250); }
   function night(key,got,after,tier=0){ if(key&&!S.deeds[key])key=null; through=true; try{ Home.sleep(key,()=>{ S.dreams.asleep=null; if(got&&!S.over)R.settle(got); after&&after(); },tier); } finally{ through=false; } }
   // Asked by Home.sleep, before anything else happens. True: a dream has it.
-  function take(key,after,tier=0){ if(through)return false; if(cur)return true; if(!on()||S.over||P.isTouch||!S.dreams||!S.dreams.on)return false; const id=R.tonight(); return !!id&&!!DEF[id]&&start(id,key,after,tier); }
+  function take(key,after,tier=0){ if(through)return false; if(cur)return true; if(!on()||S.over||!S.dreams||!S.dreams.on)return false; const id=R.tonight(); return !!id&&!!DEF[id]&&start(id,key,after,tier); }
   Ext.clear.push(()=>{ if(!cur)return; strike(); shroud(false); if(S&&S.dreams)S.dreams.asleep=null; });
   // A page closed in the middle of a dream: the night is still owed, and is paid on opening.
   P.hooks.frame.push(t=>{ if(!on()||cur)return; if(resumed){ if(S.dreams&&S.dreams.asleep)S.watch=S.dreams.asleep.watch; return; } if(t<1)return; resumed=true; const q=S.dreams&&S.dreams.asleep; if(!q||S.over)return; S.watch=q.watch; night(q.key,{id:q.id,won:false,how:'broken'}); });
@@ -98314,7 +98314,7 @@ const Glasshouse=(()=>{
     if(g&&s.phase!=='pot'){ const Lg=G.long(g), Rm=G.wide(g), k=Math.min(150/Math.max(Lg,s.sk?s.sk.ar*2*Rm:0),36/Rm), ox=108, oy=44; c.lineWidth=1; if(s.sk){ const H=s.sk.ar*2*Rm; c.strokeStyle='rgba(150,215,255,.8)'; for(const sg of [-1,1]){ c.beginPath(); for(let i=0;i<=16;i++){ const f=i/16, z=f*8, a=Math.floor(z), b=Math.min(8,a+1), r=lerp(s.sk.key[a],s.sk.key[b],z-a)*Rm, y=g.open?f*H:Lg-f*H; c[i?'lineTo':'moveTo'](ox+y*k,oy+sg*r*k); } c.stroke(); } }
       for(let i=1;i<G.N;i++){ const x=ox+g.z[i]*k, x0=ox+g.z[i-1]*k, off=(g.y[i])*k*.9, w=Math.max(1.5,g.w[i]*k*.8); c.strokeStyle=fire(g.T[i]); c.lineWidth=w; for(const sg of [-1,1]){ c.beginPath(); c.moveTo(x0,oy+sg*g.r[i-1]*k+off); c.lineTo(x,oy+sg*g.r[i]*k+off); c.stroke(); } } const tz=toolZ(); if(s.tool&&!s.W){ c.strokeStyle='#f4e4a8'; c.lineWidth=1; c.setLineDash([3,3]); c.beginPath(); c.moveTo(ox+tz*k,6); c.lineTo(ox+tz*k,82); c.stroke(); c.setLineDash([]); } c.fillStyle='#c9bd9b'; c.textAlign='left'; c.fillText(G.warmth(g)>.8?'running':G.warmth(g)>.62?'soft':G.warmth(g)>.45?'stiffening':'stiff',276,18); if(g.strain>.2){ c.fillStyle='#ff9d86'; c.fillText('ticking',276,33); } if(s.sk&&g.open){ const m=G.match(liveShape(g),s.sk); c.fillStyle='#9fd8ff'; c.fillText(Math.round(m*100)+' alike',276,84); } }
     else { c.fillStyle='#c9bd9b'; c.textAlign='left'; c.fillText('glass on the iron',108,34); c.fillStyle='rgba(8,8,8,.7)'; c.fillRect(108,42,170,10); c.fillStyle='#ffb04a'; c.fillRect(108,42,170*C(s.mass/1.7,0,1),10); c.strokeStyle='#a9c873'; c.strokeRect(108+170*.55,40.5,170*.32,13); }
-    const html=TOOLS.map(([id,n],i)=>{ let x=n; if(id==='colour')x='<i style="background:#'+G.RODS[s.col].c.toString(16).padStart(6,'0')+'"></i>'+G.RODS[s.col].name+'<small>'+HOW[s.how]+'</small>'; if(id==='bits')x='<i style="background:#'+G.RODS[s.bitc].c.toString(16).padStart(6,'0')+'"></i>'+G.BITS[s.bit].name+'<small>'+G.RODS[s.bitc].name+'</small>'; return '<span class="'+(i===s.tool?'on':'')+'"><kbd>'+(i+1)+'</kbd>'+x+'</span>'; }).join(''); if(html!==tbWas){ tbWas=html; tb.innerHTML=html; } const kt=s.phase==='pot'?'<b>W</b> into the pot &nbsp; <b>A D A D</b> or mouse circles: turn &nbsp; <b>E</b> put the iron down':'<b>A D A D</b> turn &nbsp; <b>W</b> fire &nbsp; <b>SPACE</b> breath &nbsp; <b>S</b> hang it &nbsp; <b>R</b> '+(g&&g.open?'(on the punty)':'to the punty')+' &nbsp; <b>F</b> more glass'+(st().fume?' &nbsp; <b>Q</b> silver':'')+' &nbsp; <b>E</b> done &nbsp; <b>X</b> bucket'; if(ky.dataset.h!==kt){ ky.dataset.h=kt; ky.innerHTML=kt; } }
+    const html=TOOLS.map(([id,n],i)=>{ let x=n; if(id==='colour')x='<i style="background:#'+G.RODS[s.col].c.toString(16).padStart(6,'0')+'"></i>'+G.RODS[s.col].name+'<small>'+HOW[s.how]+'</small>'; if(id==='bits')x='<i style="background:#'+G.RODS[s.bitc].c.toString(16).padStart(6,'0')+'"></i>'+G.BITS[s.bit].name+'<small>'+G.RODS[s.bitc].name+'</small>'; return '<span class="'+(i===s.tool?'on':'')+'"><kbd>'+(i+1)+'</kbd>'+x+'</span>'; }).join(''); if(html!==tbWas){ tbWas=html; tb.innerHTML=html; } const kt=s.phase==='pot'?'<b>W</b> into the pot &nbsp; <b>A D A D</b> '+(P.isTouch?'on the stick':'or mouse circles')+': turn &nbsp; <b>E</b> put the iron down':'<b>A D A D</b> turn &nbsp; <b>W</b> fire &nbsp; <b>SPACE</b> breath &nbsp; <b>S</b> hang it &nbsp; <b>R</b> '+(g&&g.open?'(on the punty)':'to the punty')+' &nbsp; <b>F</b> more glass'+(st().fume?' &nbsp; <b>Q</b> silver':'')+' &nbsp; <b>E</b> done &nbsp; <b>X</b> bucket'; if(ky.dataset.h!==kt){ ky.dataset.h=kt; ky.innerHTML=kt; } }
   const LS={p:Array(24).fill(0),h:Array(24).fill(0)}; function liveShape(g){ for(let i=0;i<24;i++){ const q=i/23*(G.N-1), a=Math.floor(q), b=Math.min(G.N-1,a+1); LS.p[i]=lerp(g.r[a],g.r[b],q-a)*200; LS.h[i]=lerp(g.z[a],g.z[b],q-a)*200; } return LS; }
   // ---- the noise it makes: fire, breath, the iron on the rails, and small bad sounds
   const Hum=(()=>{ let n=null, tickAt=0, sq=0; const ok=()=>P.sound.ctx&&P.sound.ctx.state==='running'&&P.sound.on&&P.sound.noise;
@@ -99611,13 +99611,13 @@ const Mounts=(()=>{
   // ---- riding
   function drive(t,dt){ const r=ride,b=r.b; if(P.interior()||Arenas.here()!=='street'||Math.hypot(player.x-b.x,player.z-b.z)>2.5||!r.rec||rec()!==r.rec){ dismount('left'); return; }
     const busy=E.overlayOpen()||Move.hold>P.now(), W=!busy&&held('KeyW','ArrowUp'), Dn=!busy&&held('KeyS','ArrowDown'), Lf=!busy&&held('KeyA','ArrowLeft'), Rt=!busy&&held('KeyD','ArrowRight'), Sp=!busy&&!!keys.Space, i=r.want; crouch.on=false; const now=B.pace(b);
-    // On glass, the thumb-stick leans the rider a hair each frame, and that is read as reins.
-    let thumb=null; if(P.isTouch&&!busy&&C.moveSpeed>0){ const tx=player.x-b.x,tz=player.z-b.z,m=Math.hypot(tx,tz)/(C.moveSpeed*Math.max(dt,.001)); if(m>.15&&m<3){ const s=Math.sin(P.yaw()),c=Math.cos(P.yaw()); thumb={f:-(tx*s+tz*c)/Math.hypot(tx,tz)*Math.min(1,m),s:(tx*c-tz*s)/Math.hypot(tx,tz)*Math.min(1,m)}; } }
+    // On glass, the thumb-stick is the reins.
+    let thumb=null; if(P.isTouch&&!busy){ const [x,y]=Ext.out.Thumbs.lean(), m=Math.hypot(x,y); if(m>.15)thumb={f:-y/Math.max(1,m),s:x/Math.max(1,m)}; }
     if((Lf||Rt)&&!(Lf&&Rt)){ const k=(2.15-Math.min(.9,now*.035))*(Dn?1.25:1); E.look(P.yaw()+(Lf?k:-k)*dt); }
     if(thumb&&Math.abs(thumb.s)>.35)E.look(P.yaw()-thumb.s*1.7*dt); i.go=Dn||r.halt||thumb&&thumb.f<-.4?-1:W||thumb&&thumb.f>.2?1:0; if(r.halt&&now<1.4){ i.go=0; if(now<.8){ dismount('down'); return; } } i.want=(W||Dn||Lf||Rt||thumb)&&!r.halt?P.yaw():null; if(i.go<0&&now<1&&!r.halt)i.want=P.yaw(); i.dash=!!(W&&held('ShiftLeft','ShiftRight'))||!!thumb&&thumb.f>.96&&b.wind>(b.dash?0:.6); i.jump=Sp&&!spaceWas; i.hold=Sp; spaceWas=Sp; const ask=X.steer?X.steer(i,b,t,dt):i;
     if(X.takeStep&&X.takeStep(ask,dt,t)){} else B.step(b,ask,dt,env);
     if(!Number.isFinite(b.x+b.z+b.y+b.vx+b.yaw)){ b.x=r.lx; b.z=r.lz; b.y=P.surfaceAt(b.x,b.z); b.vx=b.vz=b.vy=0; b.yaw=P.yaw(); }
-    const sp=r.sp=B.pace(b), moved=Math.hypot(b.x-r.lx,b.z-r.lz); metres+=moved; r.lx=b.x; r.lz=b.z; player.x=b.x; player.z=b.z; player.y=b.y; player.vy=0; player.onGround=b.air<=0; C.moveSpeed=P.isTouch?.4:0; C.jump=0; C.gravity=0; C.sprintMul=1;
+    const sp=r.sp=B.pace(b), moved=Math.hypot(b.x-r.lx,b.z-r.lz); metres+=moved; r.lx=b.x; r.lz=b.z; player.x=b.x; player.z=b.z; player.y=b.y; player.vy=0; player.onGround=b.air<=0; C.moveSpeed=0; C.jump=0; C.gravity=0; C.sprintMul=1;
     // Wedged, which should not be possible, and so has been allowed for.
     if(i.go>0&&!busy&&sp<.7&&moved<.02&&!X.held?.())r.stuck+=dt; else r.stuck=Math.max(0,r.stuck-dt*2); if(r.stuck>2.2){ r.stuck=0; const q=P.navPlace(b.x-Math.sin(b.yaw)*2.5,b.z-Math.cos(b.yaw)*2.5), p=solve(q[0],q[1],0)?clearNear(q[0],q[1],null,.95,12):q; b.x=p[0]; b.z=p[1]; b.y=P.surfaceAt(b.x,b.z); b.vx=b.vz=0; player.x=b.x; player.z=b.z; player.y=b.y; r.lx=b.x; r.lz=b.z; }
     const ev=b.ev; if(ev){ if(ev.bang>3.4){ shake=Math.max(shake,Math.min(.55,ev.bang*.03)); if(ev.bang>6)Sound.play('thud',{x:b.x,z:b.z}); if(ev.bang>12&&t-r.at>1){ r.at=t; Voice.hiss(null); if(!X.lawful){ r.rec.mood=Math.max(0,r.rec.mood-2); L.nerve(-2); if(ev.bang>19&&L.hurt(3,'a wall')){ Trouble.death('of a wall, at speed'); return; } } } } if(ev.jump){ Sound.play('swing'); } if(ev.flap){ shake=Math.max(shake,.06); Voice.chirr(null,1.5); } if(ev.land>5){ shake=Math.max(shake,Math.min(.34,ev.land*.022)); Sound.play('thud',{x:b.x,z:b.z}); if(ev.hung>1.7){ S.counts.hung=Math.max(S.counts.hung||0,Math.round(ev.hung*10)/10); if(!X.lawful)HUD.pop(ev.hung.toFixed(1)+' seconds of nothing underneath you'); } } r.land=ev.land>6?.16:r.land; X.onEvent.forEach(f=>f(ev,b)); } r.land=Math.max(0,(r.land||0)-dt);
@@ -100118,7 +100118,7 @@ const Opening=(()=>{
 
   // ---- what is laid over the picture. Everything is lit by the clock of the
   // sequence and not by the page's own, so it can be stopped and looked at.
-  const stage=el('<div id="opStage" aria-live="polite"><div class="op-lids"></div><div class="op-vig"></div><div class="op-black"></div><canvas class="op-seam" width="300" height="120"></canvas><div class="op-card"><b></b><span></span></div><div class="op-bar op-top"></div><div class="op-bar op-foot"><i>any key skips this</i></div><div class="op-bill"></div></div>');
+  const stage=el('<div id="opStage" aria-live="polite"><div class="op-lids"></div><div class="op-vig"></div><div class="op-black"></div><canvas class="op-seam" width="300" height="120"></canvas><div class="op-card"><b></b><span></span></div><div class="op-bar op-top"></div><div class="op-bar op-foot"><i>'+(P.isTouch?'tap to skip this':'any key skips this')+'</i></div><div class="op-bill"></div></div>');
   document.body.append(stage); const [lids,vig,black,seam,card,top_,foot,bill]=stage.children, big=card.firstChild, small=card.lastChild, hintEl=foot.firstChild, sg=seam.getContext('2d');
   const show=(e,v)=>{ const s=v<=.002?'0':String(Math.round(v*1000)/1000); if(e.style.opacity!==s){ e.style.opacity=s; e.style.visibility=s==='0'?'hidden':'visible'; } };
   function bars(k){ const y='scaleY('+k.toFixed(3)+')'; if(top_.style.transform!==y){ top_.style.transform=y; foot.style.transform=y; } }
@@ -102373,6 +102373,70 @@ Ext.out.Stage=Stage;
   acts.sochdo=k=>{ const r=V.together(k); if(!r)return; hm=r.again?'You have done that tonight. They would do it again.':r.need?'There is nothing in the house to eat. They look at the shelf, and you look at the shelf.':r.text; if(k==='dance'&&r.text)[0,4,7,4].forEach((q,i)=>C.voice('voice',q,i*.32)); Sound.play('page'); UI.draw(true); }; acts.sochgrief=(k,h)=>{ hm=V.settle(k,h); Sound.play('page'); UI.draw(true); }; acts.sochring=()=>{ const r=V.propose(S.mate); hm=r.text; if(r.ok){ Sound.play('rune'); HUD.title('“Yes”','You will need somewhere to do it.'); } UI.draw(true); };
   acts.sochbed=()=>{ UI.close(true); V.live().warm=L.clamp(V.live().warm+4,0,100); Home.sleep(S.home); }; acts.sochtuck=()=>{ V.live().warm=L.clamp(V.live().warm+2,0,100); L.nerve(6); UI.close(true); say('They say something, quite clearly, to somebody in a dream. It is your name, or it is “ham.”',4200); }; acts.sochdine=()=>C.dinnerPlan(); acts.sochtalk=()=>{ const n=S.mate; UI.close(true); C.open(n,'us',{still:true}); };
 })();
+// ---- by thumb ------------------------------------------------------------------------------
+// On a glass screen there are no keys, and nearly everything here is on one. So
+// each button below presses the key it stands for: nothing else in the game has
+// to know. The stick presses W, A, S and D as well wherever something listens
+// for them, and any key named in a hint can be pressed where it is written.
+(()=>{
+  if(!P.isTouch)return;
+  const canvas=E.renderer.domElement, NAMES={Space:' ',Escape:'Escape',ShiftLeft:'Shift'}, down=new Set();
+  const send=(type,code)=>document.body.dispatchEvent(new KeyboardEvent(type,{code,key:NAMES[code]||code.replace(/^Key|^Digit/,'').toLowerCase(),bubbles:true,cancelable:true}));
+  const press=code=>{ if(down.has(code))return; down.add(code); document.activeElement?.blur?.(); send('keydown',code); }, let_go=code=>{ if(down.delete(code))send('keyup',code); };
+  // The mouse's two buttons. A hand with something in it wants to know when it is let go.
+  const mouse=(type,b)=>canvas.dispatchEvent(new MouseEvent(type,{button:b,bubbles:true,cancelable:true}));
+  const hit=b=>{ if(mouse('mousedown',b))P.hooks.cast.some(f=>f({button:b}))||b===0&&P.cast(); }, unhit=b=>mouse('mouseup',b);
+  const held=(node,on_,off)=>{ let id=null; const end=e=>{ for(const t of e.changedTouches)if(t.identifier===id){ id=null; node.classList.remove('in'); off&&off(); } };
+    node.addEventListener('touchstart',e=>{ e.preventDefault(); e.stopImmediatePropagation(); if(id!==null)return; id=e.changedTouches[0].identifier; node.classList.add('in'); on_(); },{passive:false,capture:true}); node.addEventListener('touchend',end); node.addEventListener('touchcancel',end); };
+
+  // ---- the buttons
+  const pad=el('<div id="thumbs"><button type="button" class="tb-hit" aria-label="Throw an ember, or swing"></button><button type="button" class="tb-jump"></button><button type="button" class="tb-guard">Guard</button><button type="button" class="tb-kick">Kick</button><button type="button" class="tb-arm"></button><button type="button" class="tb-low">Crouch</button><button type="button" class="tb-more" aria-expanded="false">More</button></div>');
+  const more=el('<div id="thumbMore" role="menu"></div>'), top_=el('<div id="thumbTop"></div>'); document.body.append(pad,more,top_); const b=k=>pad.querySelector('.tb-'+k);
+  // The four that ran along the rail go to the corner, where no thumb is.
+  for(const id of ['puffBtn','strainBtn','lifeBtn','gear']){ const n=document.getElementById(id); if(n)top_.append(n); }
+  held(b('hit'),()=>hit(0),()=>unhit(0)); held(b('guard'),()=>hit(2),()=>unhit(2));
+  held(b('jump'),()=>{ if(Arms.out())steer(true); press('Space'); if(Arms.out()&&!special())steer(false); },()=>let_go('Space'));
+  for(const [k,code] of [['kick','KeyK'],['arm','KeyV'],['low','KeyC']])held(b(k),()=>press(code),()=>let_go(code));
+  held(document.getElementById('interactBtn'),()=>press('KeyE'),()=>let_go('KeyE')); held(document.getElementById('interactAltBtn'),()=>press('KeyF'),()=>let_go('KeyF'));
+
+  // ---- everything else you can do, and only what you can do now
+  const LIST=[
+    ['KeyH','Bind a wound',()=>S.blood<L.bloodMax()-4&&(L.has('bandage')||L.has('redmend'))], ['KeyT','Change weapon',()=>Arms.slots().length>1], ['KeyG','Throw marsh fire',()=>L.has('marshfire')],
+    ['KeyQ',()=>'Say “'+L.SPELLS[S.ready].name+'”',()=>!!S.ready], ['KeyX','Another word',()=>Object.keys(S.spells).length>1],
+    ['KeyB','Deed of this door',()=>{ const r=P.interior(); return !!(r?World.byRec.get(r):Near.door()); }], ['KeyR','Ring the bell',()=>S.flags.bell&&!P.interior()],
+    ['KeyY',()=>Mounts.riding()?'Get down':'Whistle for your beetle',()=>Mounts.riding()||!!L.mounts.cur()], ['KeyU','Your animal (hold for more)',()=>!!L.pets.all().length],
+    ['KeyN','Read the paper',()=>true], ['KeyL','Hold up a piece of glass',()=>!!L.glass.crate().length], ['KeyO',()=>L.opening.O().hide?'Bring the list back':'Put the list away',()=>true], ['Escape','Leave this',()=>special()]];
+  let open=false; const shut=()=>{ open=false; more.classList.remove('on'); b('more').setAttribute('aria-expanded','false'); };
+  function spread(){ more.innerHTML=''; for(const [code,name,can] of LIST){ let ok=false, n=''; try{ ok=can(); n=typeof name==='function'?name():name; }catch{ continue; } if(!ok)continue; const q=el('<button type="button" role="menuitem"><span>'+L.esc(n)+'</span>'+(code==='Escape'?'':'<kbd>'+code.slice(3)+'</kbd>')+'</button>'); held(q,()=>press(code),()=>{ let_go(code); shut(); }); more.append(q); } open=true; more.classList.add('on'); b('more').setAttribute('aria-expanded','true'); }
+  held(b('more'),()=>open?shut():spread()); canvas.addEventListener('touchstart',()=>open&&shut(),{passive:true});
+
+  // ---- the stick. Pushed past its ring it runs.
+  const special=()=>!!Dreams.cur||Caper.Rig.on()||Caper.Dash.on()||!!Circle.scene()||!!document.querySelector('.glass-on,.dreaming,.trade-on')||!!Tarry.night?.R.mode, WAYS=['KeyW','KeyS','KeyA','KeyD'];
+  const stick=document.getElementById('stick'); let v=[0,0], sid=null, far=false;
+  P.hooks.stick.push(()=>on()&&(special()||!!Mounts.riding()));   // whatever listens for keys has your feet as well
+  function steer(on_=special()){ const [x,y]=v, want=on_?[y<-.38,y>.38,x<-.38,x>.38]:[]; WAYS.forEach((k,i)=>want[i]?press(k):let_go(k)); }
+  const lean=e=>{ for(const t of e.changedTouches){ if(sid===null&&e.type==='touchstart')sid=t.identifier; if(t.identifier!==sid)continue; const r=stick.getBoundingClientRect(), x=(t.clientX-r.left-r.width/2)/44, y=(t.clientY-r.top-r.height/2)/44; v=[x,y]; const run=Math.hypot(x,y)>1.45; if(run!==far){ far=run; stick.classList.toggle('run',run); run?press('ShiftLeft'):let_go('ShiftLeft'); } steer(); } };
+  const stop=e=>{ for(const t of e.changedTouches)if(t.identifier===sid){ sid=null; v=[0,0]; far=false; stick.classList.remove('run'); let_go('ShiftLeft'); steer(false); } };
+  stick.addEventListener('touchstart',lean,{passive:true}); stick.addEventListener('touchmove',lean,{passive:true}); for(const k of ['touchend','touchcancel'])stick.addEventListener(k,stop,{passive:true});
+  addEventListener('blur',()=>{ for(const k of [...down])let_go(k); });
+
+  // A finger drawn over the view is a mouse moved, to whatever is stroked or smoothed.
+  let last=null; canvas.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; last=[t.identifier,t.clientX,t.clientY]; },{passive:true});
+  canvas.addEventListener('touchmove',e=>{ for(const t of e.changedTouches)if(last&&t.identifier===last[0]){ canvas.dispatchEvent(new MouseEvent('mousemove',{movementX:t.clientX-last[1],movementY:t.clientY-last[2],clientX:t.clientX,clientY:t.clientY,bubbles:true})); last[1]=t.clientX; last[2]=t.clientY; } },{passive:true});
+
+  // ---- a key that is written down can be pressed where it is written
+  const codeOf=s=>{ s=s.trim(); return /^[A-Z]$/i.test(s)?'Key'+s.toUpperCase():/^\d$/.test(s)?'Digit'+s:/^space$/i.test(s)?'Space':/^esc/i.test(s)?'Escape':s==='['?'BracketLeft':s===']'?'BracketRight':/^[A-Z]( [A-Z])+$/.test(s)?'Key'+s[0]:null; };
+  let named=null, namedId=null; addEventListener('touchstart',e=>{ const q=e.target.closest?.('kbd,.gl-tools span,.db-keys span,.tr-row span,#heistRig span b,.gl-keys b,.life-panel p b,#lifeHint b'); if(!q||q.closest('button'))return; const k=q.tagName==='SPAN'?q.querySelector('kbd'):q; const c=k&&codeOf(k.textContent); if(!c)return; e.preventDefault(); named=c; namedId=e.changedTouches[0].identifier; press(c); },{passive:false,capture:true});
+  for(const k of ['touchend','touchcancel'])addEventListener(k,e=>{ if(named)for(const t of e.changedTouches)if(t.identifier===namedId){ let_go(named); named=null; } },{passive:true});
+
+  // ---- which of them there are, just now
+  const show=(n,yes)=>{ if(n.hidden===yes)n.hidden=!yes; }, text=(n,s)=>{ if(n.textContent!==s)n.textContent=s; }; let at=-1;
+  P.hooks.frame.push(t=>{ if(t<at&&at-t<1)return; at=t+.15; const life=on(), out=life&&Arms.out(), sp=life&&special(), free=!E.overlayOpen(); document.body.classList.toggle('thumbs-off',!free);
+    if(!free&&open)shut(); text(b('hit'),out?'Swing':'✦'); b('hit').classList.toggle('armed',!!out); text(b('jump'),out?'Step':document.body.classList.contains('glass-on')?'Breath':'Jump'); show(b('guard'),!!out); show(b('kick'),!!out||life&&Foes.hunting()); show(b('arm'),life&&(!sp||out)); text(b('arm'),out?'Put away':'Draw'); show(b('low'),life); b('low').classList.toggle('lit',!!(life&&crouch.on)); show(b('more'),life); if(!sp&&!out)for(const k of WAYS)let_go(k); else if(sp&&sid!==null)steer(); });
+  // What is said about the mouse is said about a thumb.
+  const thumbs=s=>s.replace(/Left click/g,'The big button').replace(/left click/g,'the big button').replace(/[Rr]ight[- ]click/g,m=>m[0]==='R'?'Guard':'guard').replace(/Move the mouse/g,'Drag a finger').replace(/look round with the mouse/g,'drag to look round').replace(/circles with the mouse/g,'circles with a finger').replace(/Look back and click/g,'Look back and press the big button'), hint=HUD.hint; HUD.hint=m=>hint(m&&thumbs(m));
+  Ext.out.Thumbs={lean:()=>v,press,let_go,hit,unhit,special,thumbs};
+})();
 // ---- weather, to be out in -----------------------------------------------------------------
 // The look of every kind of night, and what each one does while you walk about in it.
 // Nothing here is left changed: a weather is put on just before a frame is drawn and
@@ -103210,6 +103274,72 @@ input[type=text],input[type=number],textarea,select,#petName{border-radius:0!imp
 .life-panel:not(.book) .lp-body p{text-shadow:0 1px 1px #0a0714,0 0 5px #0a0714,0 0 5px #0a0714}
 /* On a short window the clerk stands to the right of his paper, so that the sum can be read. */
 @media(max-height:720px) and (min-width:900px){.life-panel.op-form{left:auto!important;right:14px;transform:none!important;width:calc(100vw - 268px)!important}}
+
+/* ---- by thumb: a glass screen has no rail, because that is where your hands are ---- */
+#thumbs,#thumbMore,#thumbTop{display:none}
+.touch{--thumb:58px}
+.touch button,.touch kbd,.touch canvas,.touch #stick{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.touch .vn-rail,.touch .vn-pier,.touch .vn-face,.touch #lifeBtn kbd,.touch #gear kbd,.touch #strainBtn kbd,.touch #opTrack kbd{display:none!important}
+.touch #thumbs,.touch #thumbTop{display:block}
+.touch #thumbTop{position:fixed;z-index:22;top:8px;right:8px;display:flex;gap:5px}
+.touch #thumbTop button{position:static;width:auto;height:36px;min-width:0;padding:0 4px;font-size:14px;gap:4px}
+.touch #thumbTop #puffBtn,.touch #thumbTop #strainBtn{width:38px;word-spacing:30px;overflow:hidden;justify-content:flex-start;padding:0 0 0 1px;font-size:16px}
+.touch #stick{left:14px;bottom:14px;width:124px;height:124px;background:radial-gradient(circle,rgba(20,12,34,.12) 55%,rgba(20,12,34,.5));border:2px solid rgba(214,168,80,.55);box-shadow:0 0 0 2px rgba(10,6,14,.6),inset 0 0 0 2px rgba(10,6,14,.45)}
+.touch #stick.run{border-color:#ffcf62}.touch #nub{background:radial-gradient(circle at 38% 32%,#8f74c8,#33205c);border:2px solid #c99a46;box-shadow:0 2px 6px #000}
+.touch #castBtn{display:none!important}
+#thumbs button,.touch #interactBtn,.touch #interactAltBtn{position:fixed;z-index:20;right:auto;bottom:auto;width:var(--thumb);height:var(--thumb);padding:2px;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font:400 14px/1.05 var(--cut);letter-spacing:0;color:#f3e2b4;text-shadow:0 1px 0 #000,0 0 4px #000;background:radial-gradient(circle at 40% 30%,rgba(74,56,108,.78),rgba(18,12,28,.82) 72%);border:2px solid rgba(214,168,80,.7);box-shadow:0 0 0 2px rgba(10,6,14,.75),0 4px 10px rgba(0,0,0,.5);touch-action:none;margin:0;cursor:default}
+#thumbs button[hidden]{display:none}
+#thumbs button.in,.touch #interactBtn.in,.touch #interactAltBtn.in{filter:brightness(1.5);transform:scale(.94)}
+.touch #interactBtn{width:78px;height:78px;right:12px;bottom:12px;font-size:15px;visibility:visible!important;background:radial-gradient(circle at 40% 30%,rgba(168,96,34,.85),rgba(44,18,10,.88) 72%)}
+#thumbs .tb-hit{width:78px;height:78px;right:12px;bottom:100px;font-size:26px}#thumbs .tb-hit.armed{font-size:16px;background:radial-gradient(circle at 40% 30%,rgba(170,40,34,.85),rgba(46,8,10,.88) 72%)}
+#thumbs .tb-jump{right:100px;bottom:14px}.touch #interactAltBtn{right:100px;bottom:84px;font-size:13px}
+#thumbs .tb-guard{right:168px;bottom:14px}#thumbs .tb-kick{right:168px;bottom:84px}
+#thumbs .tb-arm,#thumbs .tb-low,#thumbs .tb-more{--thumb:48px;font-size:13px}
+#thumbs .tb-arm{right:27px;bottom:186px}#thumbs .tb-low{left:14px;bottom:152px}#thumbs .tb-low.lit{border-color:#ffcf62;color:#fff}#thumbs .tb-more{left:72px;bottom:152px}
+.thumbs-off #thumbs,.thumbs-off #stick,.thumbs-off #interactBtn,.thumbs-off #interactAltBtn{display:none!important}
+.touch #thumbMore.on{position:fixed;z-index:23;left:14px;bottom:208px;display:grid;gap:4px;width:min(260px,70vw);max-height:calc(100vh - 220px);overflow-y:auto;padding:6px;border:solid transparent;border-width:12px 14px;border-image:var(--k-plate) 28 fill/28px/4px stretch}
+#thumbMore button{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:42px;padding:4px 8px;border:0;border-bottom:1px solid rgba(214,168,80,.25);background:none;font:400 16px/1.15 var(--cut);color:#f3e2b4;text-align:left}#thumbMore button.in{background:rgba(214,168,80,.22)}
+@media(orientation:landscape){.touch #thumbMore.on{left:150px;bottom:12px;max-height:calc(100vh - 80px)}}
+.touch kbd{pointer-events:auto}
+/* the rest of it moves up out of the way */
+.touch .vn-compass{width:230px;margin-left:-115px}.touch .vn-compass canvas{width:176px!important}
+.touch .vn-dial{left:8px;right:auto;top:6px;bottom:auto;--u:.8px}
+.touch .lh-bars{--u:.85px;left:66px;top:6px;bottom:auto;gap:2px}.touch .lh-bar{width:32px;font-size:12px}
+.touch .lh-coin{left:170px;right:auto;top:6px;bottom:auto;width:auto;grid-template-columns:22px auto}.touch .lh-coin:before{width:22px;height:22px}.touch .lh-coin b{font-size:17px}
+.touch .lh-chips{left:8px;top:74px;bottom:auto;width:230px;flex-wrap:wrap}.touch .lh-chips span{font-size:13px;padding:2px 7px}
+.touch #wayfinder .wayfinder-watch{display:none}.touch #opSide{top:52px;right:8px;width:200px}.touch #opTrack{border-width:9px 11px}.touch #opTrack b{font-size:18px}.touch #opTrack p{display:none}
+.touch #interactHint{bottom:14px;max-width:calc(100vw - 500px);white-space:normal;text-align:center}.touch #interactHint kbd,.touch #interactAlt kbd{display:none}
+.touch #hint{display:none}
+@media(orientation:portrait){
+  .touch .vn-compass{top:76px}.touch #wayfinder .wayfinder-ward{top:124px}.touch #gameToast{top:152px;max-width:88vw}
+  .touch #opSide{top:150px}.touch .lh-chips{top:112px;width:170px}.touch #interactHint{bottom:248px;max-width:80vw}
+  .touch .lh-coin{left:8px;top:62px}.touch #thumbTop button{width:38px;word-spacing:30px;overflow:hidden;justify-content:flex-start;padding:0 0 0 1px;font-size:16px}
+  #thumbs .tb-guard{right:28px;bottom:244px}#thumbs .tb-kick{right:100px;bottom:154px}#thumbs .tb-arm{right:98px;bottom:222px}
+}
+@media(max-height:460px){
+  .touch .life-panel{border-width:15px;max-height:98vh}.touch .lp-head{padding:2px 14px 16px}.touch .life-panel .lp-head h2{font-size:25px}.touch .book .lp-head{padding:1px 14px 3px}
+  .touch .lp-body{padding:6px 14px 12px}.touch .book .lp-body{padding:8px 16px 14px}.touch .book .lp-tabs{padding:0 14px}.touch .lp-rib button,.touch .book .lp-rib button.on{padding:6px 8px 11px;font-size:16px}.touch .lp-sub{padding:3px 0 0}
+  .touch #dialoguePanel{max-height:88vh;bottom:4px}.touch #dialogueLines{font-size:15px;line-height:1.25}.touch #dialogueChoices button{min-height:34px}
+}
+@media(orientation:portrait){.touch .book .lp-rib button,.touch .book .lp-rib button.on{padding:7px 2px 12px;font-size:15px}.touch .lp-rib{gap:3px}.touch .book .lp-tabs,.touch .book .lp-body,.touch .lp-body{padding-left:10px;padding-right:10px}.touch .life-panel{border-width:15px}
+  .touch #knell.open:after{content:'Turn the phone on its side.';position:absolute;left:0;right:0;bottom:14vh;text-align:center;font:italic 20px var(--text);color:#f0dcae}}
+.touch .life-panel,.touch .lp-body,.touch #dialogueBody,.touch #thumbMore{touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+/* the small games: what you read goes to the top, and what you press is big enough to press */
+.touch .gl-tools span,.touch .gl-keys b,.touch .db-keys span,.touch .tr-keys span,.touch #heistRig span b,.touch #lifeHint b{pointer-events:auto;touch-action:none}
+.touch .gl-keys b,.touch #heistRig span b{display:inline-block;min-width:26px;padding:7px 6px;margin:2px;border:1px solid rgba(214,168,80,.7);background:rgba(28,18,44,.85);color:#ffe9ae}
+.touch #glassBar{top:46px;bottom:auto}.touch .gl-tools,.touch .gl-keys,.touch #glassBar .gl-say{padding-left:8px;padding-right:8px}.touch .gl-tools{margin:3px 0}.touch #glassBar .gl-say{font-size:15px;margin:0;min-height:20px}.touch .gl-tools span{padding-top:5px;padding-bottom:5px}.touch #glassBar .gl-mid{left:150px;top:auto;bottom:6px}.touch #glassBar canvas{width:250px!important;height:70px!important}
+.touch #tradeBar{bottom:auto;top:52px;width:min(560px,96vw)}.touch .tr-keys span{display:inline-block;padding:7px 6px}.touch #tradeBar canvas{width:76px!important;height:76px!important}
+.touch #decorBar{bottom:auto;top:52px;width:min(560px,96vw);padding:2px 6px}.touch #decorBar .db-what{font-size:15px}.touch #decorBar .db-keys{gap:2px 6px}.touch .db-keys span{padding:6px 4px}.touch #decorBar .db-score{bottom:auto;top:calc(100% + 4px)}
+.touch #heistRig{bottom:auto;top:44px}.touch #heistRig canvas{width:min(400px,80vw)!important}
+.touch #socTune{bottom:auto;top:60px;width:min(460px,94vw)}.touch #lifeTask{bottom:100px;width:200px}.touch #lifeFish{bottom:70px;width:240px}.touch #lifeHint,.touch #petCue{bottom:66px;max-width:calc(100vw - 440px);text-align:center;white-space:normal}.touch .cbt-strip{bottom:auto;top:78px}
+.touch #mtBar{bottom:70px;left:calc(50% - 40px)}.touch #mtRace{top:50px;transform:scale(.66);transform-origin:top right}.touch #heistHud{bottom:auto;top:84px}
+.touch .life-title{top:92px}.touch #dreamSay{font-size:17px;bottom:26%;width:min(440px,70vw)}.touch #dreamFoot{bottom:10px}
+@media(orientation:portrait){.touch #glassBar,.touch #tradeBar,.touch #decorBar,.touch #heistRig{top:130px}.touch #glassBar .gl-mid{left:70px;bottom:250px}.touch #lifeTask,.touch #lifeFish{bottom:270px}.touch #lifeHint,.touch #petCue{bottom:300px;max-width:80vw}.touch #mtBar{bottom:270px;left:50%}.touch .life-title{top:210px}.touch #dreamSay{bottom:42%;width:86vw}.touch .cbt-strip{top:150px}}
+.touch.glass-on .vn-compass,.touch.glass-on #wayfinder,.touch.glass-on #opSide,.touch.trade-on #opSide,.touch.decor-on #opSide,.touch.heist-on #opSide,.touch.glass-on .tb-low,.touch.trade-on .tb-low,.touch.glass-on .tb-kick{display:none!important}
+.touch.glass-on #interactBtn{font-size:0}.touch.glass-on #interactBtn:after{content:'DONE';font-size:15px}
+.touch #heistHud .hh-goal{left:225px;right:262px;width:auto;top:4px;font-size:14px}body:has(#heistRig.on) #lifeHint,.touch.dreaming #opSide{display:none!important}
+@media(orientation:portrait){.touch #heistHud .hh-goal{left:20px;right:20px;top:128px;bottom:auto}.touch #heistHud{top:176px}.touch #heistRig{top:190px}}
+@media(orientation:portrait){.touch #opSide{top:262px}.touch .lh-coin small,.touch .life-panel:not(.small) .lp-head p{display:none}.touch .vn-compass{margin-left:-95px}.touch #wayfinder .wayfinder-ward{left:calc(50% + 20px)}}
 </style>
 <!-- end of the look layer -->
 </body>

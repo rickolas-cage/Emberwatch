@@ -90,6 +90,12 @@ starts with the Working Watch, and so does a sleep, whichever bed it is in.
 Anything with keys of its own (a card table, the glass bench, a race, furnishing a
 room, a big job) shows them on the screen while you are at it.
 
+On a phone or a tablet the same things are on the glass: a stick to walk (push past its
+ring to run), a big button to throw or swing, one to use what is in front of you, and
+Guard, Kick and Step while a weapon is out. **More** holds the rest. A key that is named
+in a small game can be pressed where it is written. The card table wants the phone on
+its side.
+
 A life saves itself at every bell and when the window closes, in the browser's
 own storage under `emberwatch.life.v1`. It writes nothing to the device. The one
 thing it reads is whether a heat cycle is running, which makes words free.
