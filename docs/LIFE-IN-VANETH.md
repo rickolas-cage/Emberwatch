@@ -1,78 +1,94 @@
 # A life in Vaneth
 
-An optional life sim laid over the whole city. Press **I** to start one. Until
-then, and after you put a life down, the game is the same walk it always was.
+An optional life laid over the whole city. Press **I**, or choose “Begin a life
+there” on the title screen. Until then, and after you put a life down, the game is
+the same walk it always was.
 
-You died on the north road. The Cold Assay brought you back and has sent the
-bill: 900 cinders. You have fourteen, two loaves and a pair of lock picks.
+You died on the north road. The Cold Assay brought you back and has sent the bill:
+900 cinders. You have fourteen, two loaves and a pair of lock picks.
+
+## The first morning
+
+You can watch it happen, a minute or so, or skip it with any key. The clerk then asks
+two things.
+
+- **What you were.** A burglar, a wall guard, a bookkeeper, a gravedigger, or nobody.
+  Each gives you something and costs you something, and both are said first.
+- **How you will pay.** As written; two more days for sixty cinders more; or 140 off
+  for ten blood you never get back.
+
+After that a short list of fourteen first things shows top right, one at a time, with
+the way to it. Do them in any order. **O** puts the list away and brings it back. When
+it is done, the same corner suggests something you have not tried.
+
+## A day
+
+There are four watches: Working, Market, the Still Hours, the Ember Watch. A new day
+starts with the Working Watch, and so does a sleep, whichever bed it is in.
+
+- **Work by day.** Boards hang in every tavern and in several guild halls. An early
+  job pays 20 to 60 cinders. You can hold three.
+- **Eat.** You need about a third of your belly every day. At nothing it starts on
+  your blood.
+- **Be indoors after the last bell**, or be quiet. In the Still Hours every door is
+  locked, everybody is asleep, and the Toller walks.
+- **Sleep somewhere.** The Wayhouse keeps a free bunk until day 4. Taverns let beds.
+  Your own is better. Some nights you dream, and you can walk about in it.
+- **The reckoning is every four days.** Miss one and they take the best thing you
+  carry. Miss two and they take a part of you. Miss three and they take your best
+  door, or, with none, the life. Dying is billed as well.
 
 ## What there is
 
-- **Work.** Nine boards in the taverns and guild halls, chalked fresh every
-  morning with seventeen kinds of job: parcels you should not open, debts to
-  collect, people to follow, stock to spoil, names to take.
-- **Other people's houses.** Every door in the city has a lock, a household and
-  drawers. By day they may come home. In the Still Hours they are asleep, and
-  they hear you.
-- **The Swing Board.** Twenty-nine goods and twelve guild shares by the market
-  well. Prices turn over each night, move when you trade, follow the news, and
-  differ by ward. Residents pass on rumours that are right three times in four.
-- **Water.** Five places to fish, fifteen things to land.
-- **The Old Graveyard.** Relics and organs. The more you open in one night, the
-  more of them notice.
-- **Needle's Rooms.** Fifteen graftings, one to a slot, each with a cost you keep.
-- **Doors.** All 1,520 can be bought: live in one, let it, run a shop honestly or
-  as a front, grow and press your own emberleaf. The Great Hall takes a levy
-  every seventh day.
-- **Signs.** Twelve cut into the city and the ground round it. Two or three make
-  a word, and there are thirteen words.
-- **Residents remember.** So do the people they know.
-- **The Northwatch** looks for you by ward, and the longer you are talked about
-  the harder it looks.
-- **The Toller.** After the last bell, get indoors.
-- **Under the city.** Six grates in the street, nine courses down, cut fresh for
-  every descent: drains, an ossuary, a drowned market, the bell works, and what is
-  at the bottom. The lamp burns oil. Die there and what you carried stays there.
-- **Fighting.** Five weapons and your hands. Everything winds up before it hits, so
-  there is always time to step back. Coming up behind something counts for more.
-- **The street.** Every minute or two, out of doors, something is happening ahead: a
-  cart on its side, a cutpurse, a duel to bet on, smoke under a door, a cat with
-  somewhere to be. A pale mark hangs over it. You can always walk past.
-- **Six long errands,** of five or six parts each, from the Assay, Mother Sump, the
-  Archive, Northwatch, the Drovers' Rest and the Wayhouse. Most end in a choice, and
-  the choice stays made.
-- **Hands and carts.** Taverns have people who will work for you: cutters, runners,
-  eyes, muscle, clerks. Ferrier's Yard sends carts down four roads.
-- **Wards.** Win one over with work, doors and money and it pays you dues. Two other
-  houses are doing the same and will object.
-- **Beetles.** Buy one, feed it, race it at the Drovers' Rest.
-- **Warrants.** Three names a day on the Northwatch wall, each of them quick.
-- **The kettle.** Nine receipts, three of them known to everybody.
-- **Masks.** Six, each with its own effect on who bothers you.
-- **The week.** Market fair, Bone Night, Cup Night, Levy day.
-- **Deeds done.** Forty-two of them, and a lasting reward at five marks on the way.
-
-## What is at stake
-
-The debt has a reckoning every four days. Miss one and they take the best thing
-you carry. Miss two and they take a piece of you. Miss three and they take your
-best door, or, with none, the life. Dying is billed. There is a smaller chair
-beside the throne, and it is for sale.
+- **Money by day:** jobs, the Swing Board by the market well, fishing, warrants from
+  Northwatch, carts from Ferrier’s Yard, glass blown at the Glasshouse near the Assay.
+- **Money by night:** other people’s houses, the Old Graveyard, and the big jobs
+  Mother Sump plans at the Back of the Moon.
+- **Under the city:** six grates, nine courses down. Die there and what you carried
+  stays there.
+- **Fights:** the Pit, under the Cinder and Keg, and anybody who starts one.
+- **Games:** Knell, a card game with a deck of your own, in the taverns; dice; beetle
+  races, and beetles big enough to ride, behind the Drovers’ Rest.
+- **Doors:** all 1,520 can be bought. Live in one and furnish it, let it, or keep shop.
+  Stand at a door and press B, or ask Chamberlain Ash in the Great Hall, who also has
+  the book of the great houses. There is a levy every seventh day.
+- **People:** they remember, and they talk. Some become friends, or more. Some animals
+  will have you too, if you feed them.
+- **Signs, graftings, masks and the kettle:** odd ways to be better at all of it.
+- **The Vaneth Clapper** prints what you did. There is a ward council to stand for.
+- **Weather**, some of it wrong. The Almanac page is right three days in four.
+- **Old Tarry**, some nights, round the outside of the walls.
+- **The smaller chair**, beside the throne. It is for sale.
 
 ## Keys
 
 | Key | |
 |---|---|
-| I | the ledger: satchel, work, map, prices, doors, body, signs, wards, hands, deeds done, news |
-| C | crouch |
+| W A S D, Shift, Space, mouse | walk, run, jump, look |
+| E | use, speak, open, pick up |
+| F | the second thing, when the prompt offers two |
+| I | your ledger, under five ribbons: Self, Work, City, Home, Play |
+| O | put the list of things to try away, or bring it back |
+| C | crouch; quieter, and harder to see |
 | B | the deed of the nearest door |
-| Q / X | say the ready word / change it |
-| V / T | take a weapon out or put it away / change it |
-| Left click | swing it, or with empty hands throw an ember, which costs nerve when it lands |
-| H | bind a wound with what you carry |
+| N | read the newspaper in your coat |
+| V | take your weapon out, or put it away |
+| T, or 1 to 6 with it out | change weapon |
+| Left click | swing; with no weapon out, throw an ember |
+| Right click, held, weapon out | guard |
+| K | kick |
+| Space and a direction, weapon out | step aside |
+| H | bind a wound, with clean linen |
 | G | throw a bottle of marsh fire |
+| Q / X | say the ready word / change it |
 | R | ring the bell, once you have one |
-| E, F | everything else, as before |
+| Y | whistle for your riding beetle, or get down from it |
+| U | call your animal; hold it for more |
+| L | hold up a piece of glass you are carrying, and the next one |
+| M, Esc | the menu; close what is open |
+
+Anything with keys of its own (a card table, the glass bench, a race, furnishing a
+room, a big job) shows them on the screen while you are at it.
 
 A life saves itself at every bell and when the window closes, in the browser's
 own storage under `emberwatch.life.v1`. It writes nothing to the device. The one
