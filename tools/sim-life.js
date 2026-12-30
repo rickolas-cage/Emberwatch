@@ -2,7 +2,8 @@
 // lives each, a clock that charges them for walking. It answers one question,
 // which is whether the money is worth worrying about.
 //
-//   node tools/sim-life.js [lives] [days]
+//   node tools/sim-life.js [lives] [days] [player]
+//   node tools/sim-life.js rates        what a minute of each trade pays, by rank
 //
 // The odds of being caught, woken or tolled are estimates; everything else (the
 // prices, jobs, drawers, graves, rents, the debt) is the game's own code.
@@ -54,8 +55,25 @@ function life(kind, seed) {
       const cheap = Object.keys(L.SCRIP).sort((a, b) => S.mk.x['s_' + a] - S.mk.x['s_' + b])[0]; if (S.mk.x['s_' + cheap] < -.25 && S.coin > 200) L.market.buyScrip(cheap, Math.floor(S.coin * .25 / L.market.scrip(cheap))); },
     unload() { go(well); spend(5); for (const id of Object.keys(S.sat)) if (L.GOODS[id] && L.GOODS[id].cat !== 'contraband' && !['bread'].includes(id) && !S.jobs.some(j => j.item === id)) L.market.sell(id, 99, 'board'); },
     dice() { go(hall('keg')); spend(5); while (left() > 20 && S.coin > 20) { const g = L.dice.start(20, r); if (!L.pay(20, 'dice')) break; while (!g.over && (g.pot < 42 && g.bells < 2 || g.pot < 18)) { L.dice.roll(g); spend(2.5); } if (!g.over) L.earn(L.dice.bank(g), 'dice'); } },
+    // ---- the later trades. How often a hand wins, how long it takes and how well a
+    // piece turns out are guesses, by skill; the coin is the game's own arithmetic.
+    cards() { const K = L.cards.mine; K.starter(); const win = .3 + skill * .4, seats = K_SEATS.filter(id => K.left(id) > 0 && K.stakeOf(L.cards.FOLK.get(id)) <= S.coin * .3).sort((a, b) => L.cards.FOLK.get(b).stake - L.cards.FOLK.get(a).stake); go(hall('keg'));
+      for (const id of seats) { if (left() < 85) break; spend(15); for (let i = 0; i < 2 && left() > 70; i++) { if (!K.sit(id, 'coin')) break; spend(75); K.finish(r() < win); } } },
+    blow() { go(hall('assay')); while (left() > 60 && L.glass.pour() === 'ok') { spend(62); if (r() < .3 * (1.3 - skill)) { S.glass.floor++; continue; } const list = L.glass.commissions().filter(c => !c.done), c = list[0], P = L.glass.imagine(L.hash('sim', seed, S.day, S.glass.serial), L.clamp(skill - .2 + r() * .25, .1, .95), c?.t, c ? { sketch: c.sk, colours: c.c.length ? [c.c[0], c.c[0]] : undefined } : {});
+        L.glass.keep(P, 'crate', r); L.glass.sign(P.id, 1); if (c && L.glass.answer(c, P).ok) { L.glass.deliver(c.id, P.id); continue; } if (L.glass.crate().length > 5) L.glass.sell(P.id); } },
+    counter() { const T = L.trade, own = Object.keys(S.deeds).filter(k => W.door(k).kind === 'shop').sort((a, b) => T.pool(b) - T.pool(a))[0], k = own || 'stall'; go(own ? W.door(own) : well); if (!own && T.rent() !== 'ok') return; const ss = T.open(k); if (!ss) return; const shelf = T.goods(k).filter(q => q.src !== 'sat' || !S.jobs.some(j => j.item === q.id)).sort((a, b) => T.worth(b, k) - T.worth(a, k)).slice(0, T.slots(k)); for (const q of shelf) q.up = 1.5;
+      for (const c of T.crowd(k, 1)) { if (c.kind === 'thief' || c.kind === 'back') continue; const q = T.drawn(c, shelf, k); if (!q || ss.pool < 2) continue; if (c.kind === 'credit') { T.lend(q, k, c.who, T.price(q, k), c.known); continue; } const h = T.haggle(c, q, k, ss.pool); if (h.over === 'dear') continue; const got = h.over === 'flat' ? h.offer : h.offer + (Math.min(h.ask, h.most) - h.offer) * skill * .85, o = T.sale(q, k, got, c.who, c.known); if (o) T.spend(ss, q, o.paid); } T.shut(ss); spend(T.SECS + 10); },
+    heist() { const H = L.heists, j = Object.keys(H.JOBS).filter(q => q !== 'page' && !H.why(q)).sort((a, b) => H.JOBS[b].worth - H.JOBS[a].worth)[0]; if (!j) return does[kind.night.find(k => k !== 'heist') || 'jobs'](); L.pay(Math.min(S.coin, 110 * (1 + L.rank() * .3)), 'jobs'); me.t = 170; const ok = r() < .25 + skill * .55; H.settle({ job: j, way: 'quiet', out: ok, loot: ok ? [{ n: 'what was in there', v: H.JOBS[j].worth * (.45 + skill * .4) }] : [], alarm: r() > skill, seen: r() > skill, crew: {}, mask: 'ragmask', secs: 200 }); if (!ok) caught(H.JOBS[j].ward, 20); },
+    decorate() { const D = L.decor; go(well); const b = D.offersFor()[0]; if (!b) return does.jobs(); spend(150); S.decor.donec = (S.decor.donec || []).concat(b.id); L.earn(b.pay * (skill > .9 ? 1.25 : skill), 'commission'); },
+    pit() { const P = L.pit; go(hall('keg')); spend(10); while (P.left() > 0 && left() > 50 && S.blood > 45) { const n = P.next(), id = n && !n.death && S.blood > 80 ? n.id : P.open('special') ? 'special' : P.NIGHTS[Math.max(0, S.pit.rung - 1)].id, st = P.stakes(id).filter(v => v < S.coin * .3).pop() || 0; if (!P.enter(id, st)) break; spend(50); const won = r() < .3 + skill * .45 - (n && n.champ && id === n.id ? .2 : 0); L.hurt(won ? 22 : 45); P.settle({ won, favour: 45 + skill * 25, secs: 45 }); P.mend(); } },
+    race() { const M = L.mounts; if (!M.cur()) { if (S.coin > M.price('midden') + 60) { if (typeof M.buy('midden') !== 'object') M.hire(); } else M.hire(); } go(hall('drove')); while (left() > 80 && M.left() > 0) { const c = L.rank() > 2 ? 'under' : L.rank() > 0 ? 'grave' : 'south'; spend(80); const u = r(), pos = u < skill * .55 ? 1 : u < skill * .85 ? 2 : u < .9 ? 3 : 4; M.finish(c, pos, 99, {}); } },
+    post() { const M = L.mounts; if (!M.cur()) M.hire(); go(hall('drove')); while (left() > 60 && M.postsLeft() > 0) { const m = 700; spend(M.postTime(m) * .95); M.posted('letters', m, 5, .75 + skill * .2); } },
+    bench() { let n = 0; go(well); spend(6); const D = L.decor, id = D.SOLD.filter(q => D.recipe(q)).map(q => { const p = D.recipe(q); return [q, D.back(q) - D.timber(q) - Object.keys(p).reduce((v, k) => v + p[k] * L.market.ask(k, 'board'), 0)]; }).sort((a, b) => b[1] - a[1])[0]; if (id[1] <= 0) return; while (left() > 8 && n++ < 9) { const p = D.recipe(id[0]); for (const k in p) L.market.buy(k, p[k], 'board'); if (!D.make(id[0])) break; spend(6); D.sellPiece(D.tag ? D.tag(id[0], 0) : id[0]); } },
+    flip() { const k = W.list.filter(d => !d.venue && !S.deeds[d.key] && L.property.ask(d.key) < S.coin * .8).sort((a, b) => L.property.value(b.key) - L.property.value(a.key))[0]; if (!k) return; go(k); let n = 0; while (left() > 6 && n++ < 20 && L.property.buy(k.key) === 'ok') { spend(4); L.property.sell(k.key); } },
     idle() { me.t = 170; }
   };
+  function carts() { while (S.carts.length < L.carts.limit()) { const n = L.carts.STAKES().filter(v => v < S.coin * .22).pop(); if (!n || L.carts.send('march', n, true) !== 'ok') break; } }
+  if (kind.rates) return { L, W, S, does, me, set: w => { watch = w; me.t = 0; stop = false; } };
   function keep() { // food, picks, the page, doors
     if (S.belly < 55) { if (L.has('bread')) L.eat('bread'); else if (L.pay(7, 'food')) S.belly = 100; } if (S.coin > 30 && L.count('picks') < 4 && kind.night.includes('rob')) { L.pay(16, 'tools'); L.give('picks', 4); }
     if (S.blood < 55 && S.coin > 14) { L.pay(10, 'mend'); L.heal(40); }
@@ -65,12 +83,13 @@ function life(kind, seed) {
     if (S.debt.amt <= 0 && S.bounty <= 0) { const hs = W.list.find(d => d.grand === 46000), p = L.property.ask(hs.key); if (!S.deeds[hs.key] && L.worth() > 170000 && S.coin < p) { for (const k of Object.keys(S.deeds)) { if (S.coin >= p + 120000) break; L.property.sell(k); } } if (!S.deeds[hs.key] && S.coin > p + 100000) L.property.buy(hs.key); if (S.deeds[hs.key] && S.coin >= 120000 && !log.seat) log.seat = S.day; }
   }
   while (S.day <= DAYS && !S.over && !log.seat) {
-    for (const w of ['labour', 'market', 'still']) { watch = w; me.t = 0; stop = false; keep(); if (w === 'labour' && (kind.hot || kind.night[0] === 'dig')) { sellHot(); sellGround(); } const plan = kind[w === 'still' ? 'night' : w === 'labour' ? 'morning' : 'evening']; for (const p of plan) if (!stop && left() > 25) does[p](); if (w !== 'still') L.days.bell(L.DAY_WATCHES[L.DAY_WATCHES.indexOf(w) + 1]); if (S.blood <= 0) die(); if (S.over) break; }
+    for (const w of ['labour', 'market', 'still']) { watch = w; me.t = 0; stop = false; keep(); if (kind.carts && S.debt.amt <= 0) carts(); if (w === 'labour' && (kind.hot || kind.night[0] === 'dig')) { sellHot(); sellGround(); } const plan = kind[w === 'still' ? 'night' : w === 'labour' ? 'morning' : 'evening']; for (const p of plan) if (!stop && left() > 25) does[p](); if (w !== 'still') L.days.bell(L.DAY_WATCHES[L.DAY_WATCHES.indexOf(w) + 1]); if (S.blood <= 0) die(); if (S.over) break; }
     if (S.over) break; L.days.sleep(S.home); if (S.blood <= 0) die();
     if (S.day % 5 === 0) log.at[S.day] = L.worth();
   }
   return { ...log, over: S.over ? S.day : null, day: S.day, worth: L.worth(), deaths: S.deaths, tolls: S.tolls, arrests: S.arrests, by, doors: Object.keys(S.deeds).length, debt: Math.round(S.debt.amt), kept: S.kept };
 }
+const K_SEATS = ['nan', 'ditch', 'pim', 'hask', 'dob', 'agnes', 'osric', 'tew', 'nettle', 'lisle', 'pike', 'loom', 'quince'];
 const honest = ['parcel', 'letter', 'goods', 'flowers', 'tail', 'debt'], all = [...honest, 'smuggle'];
 const KINDS = {
   'does nothing':        { morning: ['idle'], evening: ['idle'], night: ['idle'] },
@@ -83,8 +102,24 @@ const KINDS = {
   'gravedigger':         { morning: ['jobs'], evening: ['idle'], night: ['dig'], jobs: honest, owns: true },
   'board speculator':    { morning: ['unload', 'trade', 'jobs'], evening: ['jobs'], night: ['idle'], jobs: honest },
   'gambler':             { morning: ['jobs'], evening: ['dice'], night: ['idle'], jobs: honest },
-  'sharp, does it all':  { skill: 'sharp', morning: ['unload', 'trade', 'jobs'], evening: ['jobs'], night: ['rob'], jobs: all, hot: true, owns: true, quick: true }
+  'sharp, does it all':  { skill: 'sharp', morning: ['unload', 'trade', 'jobs'], evening: ['jobs'], night: ['rob'], jobs: all, hot: true, owns: true, quick: true },
+  'card player':         { morning: ['jobs'], evening: ['cards'], night: ['idle'], jobs: honest },
+  'glassblower':         { morning: ['jobs'], evening: ['blow'], night: ['counter'], jobs: honest },
+  'pit fighter':         { morning: ['jobs'], evening: ['pit'], night: ['idle'], jobs: honest },
+  'rider':               { morning: ['post', 'jobs'], evening: ['race'], night: ['idle'], jobs: honest },
+  'cracksman':           { morning: ['jobs'], evening: ['decorate'], night: ['heist', 'rob'], jobs: honest, hot: true },
+  'greedy, all of it':   { skill: 'sharp', morning: ['unload', 'trade', 'jobs'], evening: ['pit', 'blow', 'counter'], night: ['heist', 'rob'], jobs: all, hot: true, owns: true, quick: true, carts: true }
 };
+// ---- what a minute of it pays: one watch of each trade, a good hand, forty times
+function rates() {
+  const at = [[2, 60, 0], [8, 1500, 1500], [20, 6000, 6000], [40, 40000, 40000], [70, 140000, 140000]], trades = ['jobs', 'rob', 'dig', 'fish', 'trade', 'dice', 'cards', 'blow', 'counter', 'heist', 'decorate', 'pit', 'race', 'post', 'bench', 'flip'];
+  console.log('coin a minute'.padEnd(16) + at.map(a => ('day ' + a[0] + ', rank ' + [0, 2, 3, 5, 7][at.indexOf(a)]).padStart(16)).join(''));
+  for (const t of trades) console.log(t.padEnd(16) + at.map(([day, coin, peak]) => { let sum = 0, secs = 0; for (let i = 0; i < 40; i++) { const g = life({ rates: true, skill: 'sharp', morning: [], evening: [], night: ['jobs'], jobs: all }, 900 + i), { L, S, me } = g; S.day = day; S.coin = coin; S.peak = peak; S.debt.amt = 0; L.give('picks', 6, { force: true }); L.give('spade', 1, { force: true }); L.give('rod', 1, { force: true });
+      if (peak >= 6000 && t === 'counter') { const d = g.W.list.filter(d => d.kind === 'shop' && !d.venue).sort((a, b) => L.property.base(b.key) - L.property.base(a.key)).find(d => L.property.ask(d.key) < coin * .5); if (d) L.property.buy(d.key); }
+      g.set(['rob', 'dig', 'heist'].includes(t) ? 'still' : 'market'); me.x = 0; me.z = 100; if (t === 'pit') S.pit.rung = Math.min(17, Math.floor(day / 3)); if (t === 'blow') S.glass.name = Math.min(80, day); if (t === 'counter') for (let k = 0; k < 4; k++) { const P = L.glass.imagine('c' + i + k, .75); L.glass.keep(P, 'crate', Math.random); S.glass.name = Math.min(80, day); }
+      const had = S.coin, hoard = L.heists.hoard ? L.heists.hoard() : 0; const goods = () => Object.keys(S.sat).reduce((v, id) => v + (L.item(id).cat === 'tool' ? 0 : L.market.value(id) * L.count(id) * .75), 0), g0 = goods(); g.does[t](); sum += S.coin - had + goods() - g0 + ((L.heists.hoard ? L.heists.hoard() : 0) - hoard) * L.heists.CUT; secs += Math.max(20, me.t); } return String(Math.round(sum / secs * 60)).padStart(16); }).join(''));
+}
+if (process.argv[2] === 'rates') { rates(); process.exit(); }
 const mid = a => { const s = a.filter(v => v !== null && v !== undefined).sort((p, q) => p - q); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const n0 = v => v === null || v === undefined ? '-' : Math.round(v).toLocaleString('en-US');
 console.log('player'.padEnd(22) + ['lost', 'day lost', 'debt gone', '1st door', 'day 10', 'day 20', 'day 40', 'day ' + DAYS, 'seat', 'deaths', 'arrests'].map(h => h.padStart(10)).join(''));

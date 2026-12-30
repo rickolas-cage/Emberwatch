@@ -1,0 +1,17 @@
+// The machine under the life layer: a save that has been cut about still opens,
+// and nothing in it is a number that is not one.
+module.exports = ({ ok, fresh, day, core }) => {
+  const bad = o => { const out = []; const go = (v, p) => { if (typeof v === 'number' && !Number.isFinite(v)) out.push(p); else if (v && typeof v === 'object') for (const k in v) go(v[k], p + '.' + k); }; go(o, 'S'); return out; };
+  const open = (c, raw) => { c.store[c.L.KEY] = typeof raw === 'string' ? raw : JSON.stringify(raw); return c.L.load(); };
+  const life = () => { const c = fresh(61), { L, S } = c; S.coin = 9000; S.debt.amt = 0; const k = c.W.list.find(d => d.vacant && !d.grand).key; L.property.buy(k); L.jobs.take(L.jobs.make('keg', 0)); for (let i = 0; i < 8; i++) { S.belly = 90; day(c); } L.save(); return { c, k, text: c.store[L.KEY] }; };
+  { const { c, text } = life(); open(c, text); ok('mending leaves a sound save as it was', JSON.stringify(c.L.state()) === text); }
+  { const { c, text } = life(), wrong = [], junk = [null, 'x', -7, [], {}, true]; const keys = Object.keys(JSON.parse(text)); let n = 0;
+    for (const k of keys) for (const j of [undefined, ...junk]) { if (k === 'v' || k === 'over' || (k === 'sat' || k === 'mk') && (j === undefined || typeof j !== 'object' || j === null || Array.isArray(j))) continue; const raw = JSON.parse(text); if (j === undefined) delete raw[k]; else raw[k] = j; n++;
+      try { if (!open(c, raw)) { wrong.push(k + ' would not open'); continue; } const S = c.L.state(); S.belly = 90; if (!(S.blood > 0)) S.blood = 50; c.L.worth(); c.L.rank(); c.L.load_(); c.L.days.sleep(S.home); const q = bad(S); if (q.length) wrong.push(k + '=' + JSON.stringify(j) + ' gives ' + q[0]); } catch (e) { wrong.push(k + '=' + JSON.stringify(j) + ' throws ' + e.message + ' ' + (e.stack.split('\n')[1] || '').trim().slice(0, 90)); } }
+    ok('a save with any one thing missing or wrong still opens, and lives a day', !wrong.length, n + ' tried' + (wrong.length ? '; ' + wrong.length + ' wrong: ' + wrong.slice(0, 14).join(' | ') : '')); }
+  { const { c, k, text } = life(), raw = JSON.parse(text); raw.coin = null; raw.sat.nosuchthing = 4; raw.sat.bread = null; delete raw.sat.picks; raw.deeds['c99999x'] = { mode: 'own' }; raw.home = 'c99999x'; raw.jobs.push(null, {}); raw.heat = { Westreach: null }; open(c, raw); const S = c.L.state();
+    ok('things nobody makes any more and doors that are not there are dropped', S.coin === 14 && !S.sat.nosuchthing && !('bread' in S.sat) && !('picks' in S.sat) && !S.deeds['c99999x'] && !!S.deeds[k] && S.home === null && S.jobs.every(j => j && j.title) && !('Westreach' in S.heat)); }
+  { const c = fresh(3); let threw = 0; for (const t of ['', '{', 'null', '[]', '7', '{"v":2}', '{"v":1}', '{"v":1,"sat":[],"mk":3}', '{"v":1,"sat":{},"mk":{}}']) { try { if (open(c, t)) { c.L.state().belly = 90; day({ ...c, S: c.L.state() }); if (bad(c.L.state()).length) threw++; } } catch (e) { threw++; } } ok('and rubbish is refused, or made into a life', !threw); }
+  // Rooms off the map: the city has to be told where you are before the next step is taken.
+  { const src = f => require('fs').readFileSync(__dirname + '/../../app/life/' + f, 'utf8'); ok('a room off the map is known to the city the moment you are in it', ['94-pocket.js', '94-under.js'].every(f => /P\.syncInterior\(\)/.test(src(f))) && /syncInterior:/.test(require('fs').readFileSync(__dirname + '/../../app/renderer/index.html', 'utf8'))); }
+};

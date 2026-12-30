@@ -6,10 +6,13 @@ let S=null, W=null;
 L.BILL=900;
 L.KEY='emberwatch.life.v1';
 L.hooks={say:()=>{},log:()=>{},changed:()=>{},sound:()=>{}};
+// Where a part of the life layer adds itself: what a new life starts with, and
+// what to do every morning, at every bell, on a death.
+L.FRESH={}; L.mornings=[]; L.bells=[]; L.deaths=[];
 L.setWorld=w=>{ W=w; }; L.state=()=>S; L.setState=s=>{ S=s; };
 // What was added to a life after some had already begun. An older save grows
 // these the first time it is opened.
-L.grow=()=>{ const add={crew:[],carts:[],sway:{},spite:{},mask:null,hand:'fists',brews:{},beetles:[],deep:0,fell:null,story:{},marks:{},warrants:null}; for(const k in add)if(S[k]===undefined)S[k]=add[k]; return S; };
+L.grow=()=>{ const add={crew:[],carts:[],sway:{},spite:{},mask:null,hand:'fists',brews:{},beetles:[],deep:0,fell:null,story:{},marks:{},warrants:null}; Object.assign(add,L.FRESH); for(const k in add)if(S[k]===undefined)S[k]=JSON.parse(JSON.stringify(add[k])); return S; };
 L.newLife=(seed,heir)=>{
   S={v:1,seed:seed>>>0,day:1,tick:0,watch:0,coin:14,spent:0,earned:0,
     debt:{amt:L.BILL,due:5,missed:0,paid:0},
@@ -28,7 +31,18 @@ L.newLife=(seed,heir)=>{
   return S;
 };
 L.save=()=>{ if(!S)return; try{ localStorage.setItem(L.KEY,JSON.stringify(S)); }catch{} };
-L.load=()=>{ try{ const raw=JSON.parse(localStorage.getItem(L.KEY)||'null'); if(raw&&raw.v===1&&raw.sat&&raw.mk){ S=raw; L.grow(); return true; } }catch{} return false; };
+// A save that was cut off, edited, or written before something existed is made
+// whole against a life of the same seed: what is missing or no longer makes sense
+// comes from there, and everything else stays as it was left.
+const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v), tidy=(m,ok=()=>true)=>{ for(const k in m)if(!Number.isFinite(m[k])||!ok(k,m[k]))delete m[k]; };
+function fit(t,v,strict){ if(v===undefined)return t; if(t===null||t===undefined)return v; if(typeof t==='number')return Number.isFinite(v)?v:v===null||strict?t:v; if(Array.isArray(t))return Array.isArray(v)?v:t;
+  if(typeof t==='object'){ if(!plain(v))return t; for(const k in t)v[k]=fit(t[k],v[k],strict); return v; } return v===null||strict&&typeof v==='object'?t:v; }
+L.mend=raw=>{ L.newLife(Number.isFinite(raw.seed)?raw.seed:1,Number.isFinite(raw.heir)?raw.heir:0); const whole=S, own=new Set(Object.keys(L.FRESH)); whole.sat={}; if(!Number.isFinite(raw.peak))delete raw.peak; for(const k in whole)raw[k]=raw[k]===undefined?whole[k]:fit(whole[k],raw[k],!own.has(k)); S=raw; const s=S;
+  s.coin=Math.max(0,Math.round(s.coin)); s.day=Math.max(1,Math.round(s.day)); s.watch=L.clamp(Math.round(s.watch),0,3); const real=(id,n)=>!!L.item(id)&&n>0; tidy(s.sat,real); tidy(s.stash,real); for(const m of [s.heat,s.standing,s.age,s.scrip,s.mk.x])tidy(m);
+  for(const k of ['jobs','crew','carts','beetles'])s[k]=s[k].filter(plain); s.jobs=s.jobs.filter(j=>j.kind&&j.title); s.log=s.log.filter(q=>q&&typeof q.m==='string'); s.rumours=s.rumours.filter(q=>q!==null);
+  const door=k=>!W||!W.door||!!W.door(k); for(const k in s.deeds){ if(!plain(s.deeds[k])||!door(k)){ delete s.deeds[k]; continue; } if(s.deeds[k].stash)tidy(s.deeds[k].stash,real); } if(s.home&&!s.deeds[s.home])s.home=null; s.jobs=s.jobs.filter(j=>!j.door||door(j.door)); return s; };
+L.load=()=>{ let raw=null; try{ raw=JSON.parse(localStorage.getItem(L.KEY)||'null'); }catch{} if(!plain(raw)||raw.v!==1||!plain(raw.sat)||!plain(raw.mk))return false;
+  try{ L.mend(raw); L.grow(); return true; }catch(e){ console.error(e); S=null; return false; } };
 L.wipe=()=>{ S=null; try{ localStorage.removeItem(L.KEY); }catch{} };
 L.say=(m,ms)=>L.hooks.say(m,ms);
 L.note=m=>{ S.log.unshift({d:S.day,m}); if(S.log.length>60)S.log.length=60; L.hooks.log(m); };
@@ -70,14 +84,20 @@ L.hurt=(n,why)=>{ S.blood-=n; L.hooks.changed('hurt',n,why);
 L.nerve=by=>{ S.nerve=L.clamp(S.nerve+by,0,100); };
 L.eat=id=>{ const it=L.item(id); if(!it||!L.has(id))return false; if(it.eat&&S.belly>=98&&!it.nerve)return false;
   L.take(id); if(it.eat)S.belly=L.clamp(S.belly+it.eat*(L.graft('gullet')?.5:1),0,100); if(it.nerve)L.nerve(it.nerve*(it.cat==='leaf'&&L.graft('bellows')?.5:1)); if(it.blood)L.heal(it.blood); return true; };
+// What starving takes at each bell, and the nearest way out of it, said in one line.
+// The bell has its own line to say, so what your body thinks of it waits until that has been read.
+L.after=f=>f();
+L.STARVE=11; L.bellsLeft=()=>{ const n=Math.max(1,Math.ceil(S.blood/L.STARVE)); return n+' '+L.plural(n,'bell','bells'); };
+L.foodAt=()=>{ const id=Object.keys(S.sat).find(k=>S.sat[k]>0&&L.item(k)?.eat&&L.item(k).cat!=='organ'); return id?'There is '+L.item(id).name+' in your Satchel (I): press Eat.':S.flags.soup!==S.day?'The Wayhouse gives out one bowl of soup a day, for nothing.':'Any tavern does a hot supper for '+L.money(7+L.rank())+'.'; };
 // One watch goes by, whether you walked it or slept it.
 L.bodyWatch=(asleep=false)=>{
   const hungry=L.graft('houndlegs')?1.7:1;
-  S.belly=L.clamp(S.belly-(asleep?7:12)*hungry,0,100);
-  if(S.belly<=0){ L.hurt(11,'hunger'); L.say('You have not eaten in too long. It is starting to eat you.',4600); }
+  const was=S.belly; S.belly=L.clamp(S.belly-(asleep?7:12)*hungry,0,100);
+  if(S.belly<=0){ L.hurt(L.STARVE,'hunger'); if(S.blood>0)L.after(()=>L.say('You are starving. It takes a little blood at every bell, and you have about '+L.bellsLeft()+' left. '+L.foodAt(),6200)); }
+  else if(was>20&&S.belly<=20)L.after(()=>L.say('Your belly is nearly empty. When it is, the hunger starts on your blood. '+L.foodAt(),6200));
   else if(!asleep&&S.belly>45)L.heal(L.graft('coldskin')?1:3);
   if(L.graft('bellear')&&!asleep)L.nerve(-5);
-  if(!asleep){ S.awake++; if(S.awake>6){ L.nerve(-9); if(S.awake===7)L.say('You have been up too long. The edges of things are humming.',4600); } }
+  if(!asleep){ S.awake++; if(S.awake>6){ L.nerve(-9); if(S.awake===7)L.after(()=>L.say('You have been up too long. The edges of things are humming.',4600)); } }
 };
 // ---- what you are worth, and what that makes you
 L.stashAll=function*(){ for(const k in S.deeds)for(const id in S.deeds[k].stash||{})yield [id,S.deeds[k].stash[id]]; for(const id in S.stash)yield [id,S.stash[id]]; };

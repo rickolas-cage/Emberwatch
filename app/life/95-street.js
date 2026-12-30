@@ -47,7 +47,7 @@ const Street=(()=>{
   function start(id){ if(now)finish(); let at=spot(id==='muggers'||id==='glove'||id==='pells'?20:14,id==='cat'?18:30); if(!at)return false; const e=KINDS[id].make(at); if(!e)return false; now={id,since:P.now(),...e}; if(e.prop){ if(!e.keep)e.prop.position.set(now.at[0],P.surfaceAt(...now.at),now.at[1]); scene.add(e.prop); } last.push(id); if(last.length>5)last.shift(); return true; }
   function tick(t,dt){
     if(!on()){ if(now)finish(); return; } if(now){ if(P.interior()&&!Foes.hunting()&&t-now.since>4||dist(...now.at)>(now.far||62)||t-now.since>150||now.left&&t-now.since>now.left+20){ finish(); return; } now.tick&&now.tick(t,dt); return; }
-    if(P.interior()||UI.isOpen()||Fishing.active()||Task.busy()||player.x*player.x+player.z*player.z>360*360||t<nextAt||Toller.near()||Watchmen.chasing())return; if(!nextAt){ nextAt=t+35; return; }
+    if(P.interior()||UI.isOpen()||Fishing.active()||Task.busy()||player.x*player.x+player.z*player.z>360*360||t<nextAt||Toller.near()||Watchmen.chasing()||Ext.isBusy()||Festival.crowded())return; if(!nextAt){ nextAt=t+35; return; }
     const w=watchId(); if(S.flags.sent){ start('pells')||(nextAt=t+10); return; } if(S.debt.missed>0&&S.debt.amt>0&&S.flags.glove!==S.day&&Math.random()<.4){ S.flags.glove=S.day; start('glove')||(nextAt=t+10); return; }
     const pool=Object.keys(KINDS).filter(k=>KINDS[k].w&&!last.includes(k)&&(!KINDS[k].when||KINDS[k].when.includes(w))); const id=L.weighted(pool,Math.random,k=>KINDS[k].w*(L.calendar(S.day).fair&&k==='blanket'?4:1)*(L.story.open('holm')&&k==='muggers'?3:1)); if(!start(id))nextAt=t+8; }
   const offers=()=>now&&now.offers&&!P.interior()?now.offers():[];

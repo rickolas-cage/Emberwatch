@@ -26,14 +26,16 @@ const VENUES={
   throne:{hall:'The Great Hall',          name:'Chamberlain Ash',host:true,label:'ask the chamberlain about deeds'}
 };
 const Venues=(()=>{
-  const at={};
+  const at={}, within=(r,p)=>Math.abs(p.x-r.cx)<r.w/2-.3&&Math.abs(p.z-r.cz)<r.d/2-.3;
+  // A keeper who lives in the city is found where they are. One whose place turns out to be on
+  // the far side of a wall is given a place in the room, like anybody else behind a counter.
   for(const id in VENUES){ const V=VENUES[id], rec=World.halls[V.hall]?.rec; if(!rec)continue;
     const host=V.host?World.byName.get(V.name):null;
-    if(host){ at[id]={rec,x:host.g.position.x,z:host.g.position.z,host}; continue; }
+    if(host&&within(rec,host.g.position)){ at[id]={rec,x:host.g.position.x,z:host.g.position.z,host}; continue; }
     // Behind the middle of the room, facing the door.
     const [x,z]=clearNear(rec.cx,rec.cz-rec.d*.16,rec,.42,7); at[id]={rec,x,z}; }
   function dress(rec){ for(const id in at){ const q=at[id], V=VENUES[id]; if(q.host)continue; const f=q.f; if(rec===q.rec){ const g=q.f||(q.f=Figures.make(V.name,V)); Figures.put(g,q.x,P.surfaceAt(q.x,q.z),q.z,Math.atan2(q.rec.insideX-q.x,q.rec.insideZ-q.z)); } else if(f&&f.g.visible)f.g.visible=false; } }
-  const offers=rec=>{ const out=[]; for(const id in at){ const q=at[id]; if(q.rec===rec)out.push({x:q.x,z:q.z,r:3.1,bias:.4,label:VENUES[id].label,button:'SPEAK',act:()=>Desk.open(id)}); } return out; };
+  const offers=rec=>{ const out=[]; for(const id in at){ const q=at[id]; if(q.rec!==rec)continue; const p=q.host&&q.host.g.visible&&within(rec,q.host.g.position)?q.host.g.position:q; out.push({x:p.x,z:p.z,r:3.1,bias:.4,label:VENUES[id].label,button:'SPEAK',act:()=>Desk.open(id)}); } return out; };
   // The two back rooms have their own keepers, and their own rooms.
   const rooms={fence:{name:'Mother Sump',fem:true,elder:true,robe:0x3a2a3e,label:'put something on her table'},needle:{name:'Needle',robe:0xb7bec0,label:'sit down on the slab'}};
   function dressRoom(d){ const R=rooms[d.venue], rec=d.rec; P.ensureCell(rec); if(!R.f){ R.f=Figures.make(R.name,R);

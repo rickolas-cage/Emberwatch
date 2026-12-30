@@ -32,10 +32,10 @@ L.carts=(()=>{
     harrow:{name:'Harrowmere',     days:2,mean:.16,swing:.16,risk:.07,cat:'cloth', text:'Two days of hedges. Weavers, and rain.'},
     salt:  {name:'the Salt Steps', days:3,mean:.30,swing:.24,risk:.13,cat:'food',  text:'The road is under the sea for half of every day.'},
     glass: {name:'the Glass Hills',days:4,mean:.52,swing:.4, risk:.2, cat:'iron',  text:'Good prices. The drivers draw lots, and come back quiet.'},
-    march: {name:'the Nightmarch', days:5,mean:1.05,swing:.75,risk:.34,cat:'contraband',text:'Nobody asks what is in the boxes. The boxes sometimes ask.'}
+    march: {name:'the Nightmarch', days:5,mean:.86,swing:.75,risk:.34,cat:'contraband',text:'Nobody asks what is in the boxes. The boxes sometimes ask.'}
   };
   const STAKES=()=>[40,120,400,1500,6000].filter((v,i)=>i<=1+L.rank());
-  const guardCost=(id,n)=>Math.ceil(n*.09*(1+ROADS[id].risk));
+  const guardCost=(id,n)=>Math.ceil(n*(.05+ROADS[id].risk*.55));
   const limit=()=>1+Math.floor(L.rank()/2);
   function send(id,n,guard){ if(S.carts.length>=limit())return 'full'; if(!L.pay(n+(guard?guardCost(id,n):0),'carts'))return 'poor'; const Q=ROADS[id]; S.carts.push({id:S.day+'-'+S.tick+'-'+S.carts.length,road:id,n,guard:!!guard,back:S.day+Q.days,sent:S.day}); L.note('A cart left for '+Q.name+' with '+L.money(n)+' of yours in it.'); return 'ok'; }
   const TALES=['a bridge had moved','the driver had married','it had been followed, politely, all the way','everything in it had been turned to face north','the horse was a different horse'];

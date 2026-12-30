@@ -70,9 +70,9 @@ const Task=(()=>{ let t=null; return {
 // ---- being caught, and dying -----------------------------------------------------------
 const Trouble=(()=>{
   function crime(what,ward,by,seen){ if(!L.WARDS[ward])return; L.wanted(ward,by); if(seen.length){ S.bounty+=Math.round(by*.8); const v=seen[0]; L.like(v.name,-14,what); say(v.name+' saw that.',2800); } L.taint(what==='burglary'?.6:.3); if(what!=='grave')L.market.act('theft',.5); }
-  function death(why){ if(!S||UI.isOpen('death'))return; Sound.play('toll'); Task.cancel(); Under.lose(); Foes.clear(); Street.finish(); const r=L.days.die(why); const h=World.halls['The Cold Assay'].rec; Move.to(h.insideX,h.insideZ); Toller.away(); Watchmen.clear(); UI.death(why,r); L.save(); }
+  function death(why){ if(!S||UI.isOpen('death'))return; Sound.play('toll'); Task.cancel(); Under.lose(); Foes.clear(); Street.finish(); Ext.clearAll('death'); const r=L.days.die(why); const h=World.halls['The Cold Assay'].rec; Move.to(h.insideX,h.insideZ); Toller.away(); Watchmen.clear(); UI.death(why,r); L.save(); }
   function arrest(){ if(UI.isOpen())return; Watchmen.stand(); UI.arrest(); }
-  function gaol(){ S.arrests++; L.market.act('arrest'); const hot=L.hotHeld().filter(id=>!(L.graft('gullet')&&L.item(id).cat!=='organ')); for(const id of hot){ delete S.sat[id]; delete S.age[id]; } S.bounty=0; for(const w in S.heat)S.heat[w]=Math.max(0,S.heat[w]-45); L.nerve(-22); Watchmen.clear(); Foes.clear('street'); Street.finish();
+  function gaol(){ S.arrests++; L.market.act('arrest'); const hot=L.hotHeld().filter(id=>!(L.graft('gullet')&&L.item(id).cat!=='organ')); for(const id of hot){ delete S.sat[id]; delete S.age[id]; } S.bounty=0; for(const w in S.heat)S.heat[w]=Math.max(0,S.heat[w]-45); L.nerve(-22); Watchmen.clear(); Foes.clear('street'); Street.finish(); Ext.clearAll('gaol');
     const h=World.halls['The Northwatch Guild'].rec; L.days.sleep(null); E.setWatch('labour'); Move.to(h.outsideX,h.outsideZ); L.note('A night in the Northwatch cells. They kept your belt, and '+(hot.length?'everything that was not yours.':'found nothing else to keep.')); }
   return {crime,death,arrest,gaol};
 })();
@@ -85,7 +85,7 @@ const Locks=(()=>{
 })();
 // ---- pockets -------------------------------------------------------------------------------
 const Pockets=(()=>{
-  const day={};
+  const day={}; Ext.fresh.push(()=>{ for(const k in day)delete day[k]; });
   function odds(v){ const g=v.g.position, yaw=v.g.rotation.y, dx=player.x-g.x, dz=player.z-g.z, c=(Math.sin(yaw)*dx+Math.cos(yaw)*dz)/(Math.hypot(dx,dz)||1); return L.clamp(.5-c*.32-Sense.here()*.14+(L.graft('thirdhand')?.27:0)+(FX.on('veil')?.5:0)-L.heat(World.wardHere())/260,.05,.97); }
   function pick(v){ const p=odds(v); day[v.name]=S.day; const w=L.wardOf(P.wardAt(v.homeX,v.homeZ)).wealth, r=Math.random; if(r()<p){ const c=Math.round((2+r()*11)*w); L.earn(c,'theft'); let extra=''; if(r()<.24){ const id=L.pick(['ring','bandage','violet','emberleaf','goldwatch','cider'].slice(0,w>1.1?6:4),r); if(L.give(id,1))extra=' and '+L.item(id).name; } Sound.play('coin'); say(L.money(c)+extra+', still warm.',2600); L.market.act('theft',.3); const seen=Sense.witnesses(16).filter(o=>o!==v); if(seen.length)Trouble.crime('theft',World.wardHere(),7,seen); }
     else { Sound.play('shout',{x:v.g.position.x,y:1.6,z:v.g.position.z}); say(v.name+': “That is my pocket. THAT IS MY POCKET.”',3600); L.like(v.name,-28,'pocket'); L.likeKin(v.name,-6); Trouble.crime('theft',World.wardHere(),11,[]); S.bounty+=8; v.pauseLeft=0; Watchmen.alert(player.x,player.z); } }

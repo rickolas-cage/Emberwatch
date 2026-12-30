@@ -32,7 +32,9 @@ L.property=(()=>{
   }
   function buy(k){ const d=door(k); if(!d||owned(k))return 'gone'; const p=ask(k); if(!L.pay(p,'deed'))return 'poor'; S.deeds[k]={day:S.day,price:p,mode:d.kind==='shop'?'front':people(k)?'let':'empty',rent:1,cond:.9,mood:60,up:{},stash:{},pots:[]};
     if(!S.home&&d.kind!=='shop'&&!people(k)){ S.home=k; S.deeds[k].mode='live'; } L.note('You bought '+name(k)+' for '+L.money(p)+'.'); return 'ok'; }
-  function sell(k){ if(!owned(k))return 0; const v=Math.round(value(k)*.92), D=S.deeds[k]; for(const id in D.stash)S.stash[id]=(S.stash[id]||0)+D.stash[id]; lose(k); L.earn(v,'deed'); L.note('You sold '+name(k)+' for '+L.money(v)+'.'); return v; }
+  // What a buyer gives. The whole street knows what you paid, for about a week.
+  const FRESH_=5, offer=k=>{ const D=S.deeds[k], v=Math.round(value(k)*.92); return D&&S.day-(D.day??-99)<FRESH_&&D.price?Math.min(v,Math.round(D.price*.97)):v; };
+  function sell(k){ if(!owned(k))return 0; const v=offer(k), D=S.deeds[k]; for(const id in D.stash)S.stash[id]=(S.stash[id]||0)+D.stash[id]; lose(k); L.earn(v,'deed'); L.note('You sold '+name(k)+' for '+L.money(v)+'.'); return v; }
   function lose(k){ delete S.deeds[k]; if(S.home===k)S.home=null; }
   // Turning people out of their house so you can live in it.
   function evict(k){ const D=S.deeds[k], d=door(k); D.mode='live'; D.evicted=true; if(!S.home||S.deeds[S.home]===undefined)S.home=k; L.taint(4); L.wanted(d.ward,6); L.say_.raise(d.ward,-10); for(const n of (W.householdNames?W.householdNames(k):[])){ L.like(n,-60,'evicted'); L.likeKin(n,-12); } L.note('You turned the household out of '+name(k)+'. They were quick about it. They had done it before.'); }
@@ -77,5 +79,5 @@ L.property=(()=>{
   function harvest(k){ const D=S.deeds[k]; let n=0; const keep=[]; for(const p of D.pots){ if(S.day-p.day>=3)n+=5+Math.floor(L.unit(S.seed,k,p.day,n)*4); else keep.push(p); } D.pots=keep; if(n){ D.drying=D.drying||[]; D.drying.push({day:S.day,n}); S.counts.leaf+=n; } return n; }
   function dried(k){ const D=S.deeds[k]; if(!D)return 0; let n=0; D.drying=(D.drying||[]).filter(q=>{ if(S.day>q.day){ n+=q.n; return false; } return true; }); if(n)D.stash.emberleaf=(D.stash.emberleaf||0)+n; return n; }
   function press(k){ const D=S.deeds[k], n=Math.floor((D.stash.emberleaf||0)/3); if(!D.up.press||!n)return 0; D.stash.emberleaf-=n*3; if(!D.stash.emberleaf)delete D.stash.emberleaf; D.stash.rosin=(D.stash.rosin||0)+n; return n; }
-  return {LEVY,MODES,UPGRADES,owned,base,value,ask,name,people,rentOf,takings,buy,sell,lose,evict,setRent,upgrade,room,held,put,get,morning,repair,repairCost,plant,ripe,harvest,dried,press,wardCount};
+  return {LEVY,MODES,UPGRADES,owned,base,value,ask,offer,name,people,rentOf,takings,buy,sell,lose,evict,setRent,upgrade,room,held,put,get,morning,repair,repairCost,plant,ripe,harvest,dried,press,wardCount};
 })();
