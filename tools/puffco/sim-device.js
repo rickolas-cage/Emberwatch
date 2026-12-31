@@ -438,7 +438,13 @@
       install(target) { Object.defineProperty(target.navigator, 'bluetooth', { value: bluetooth, configurable: true }); target.puffcoSim = sim; return sim; },
       set(values) { Object.assign(opt, values); return sim; },
       fault(name, extra) { if (!FAULTS[name]) throw new Error('No such simulated fault: ' + name); note('fault: ' + name); Object.assign(opt, FAULTS[name], extra); return sim; },
-      clear(name) { const keys = name ? Object.keys(FAULTS[name]) : Object.keys(opt); for (const k of keys) opt[k] = k in base ? base[k] : DEFAULTS[k]; if (!name) { replyRules.length = 0; } return sim; },
+      // Faults go back to normal even when the device was made with them; the
+      // timing it was made with stays.
+      clear(name) {
+        const keys = name ? Object.keys(FAULTS[name]) : [...Object.values(FAULTS).flatMap(Object.keys), 'dropAtOp', 'hangAtOp', 'failAtOp', 'stuckOnDrop'];
+        for (const k of keys) opt[k] = /^(connect|services|op|notify|write|reply)Ms$/.test(k) ? base[k] : DEFAULTS[k];
+        if (!name) replyRules.length = 0; return sim;
+      },
       onReply(rule) { replyRules.push(rule); return sim; },
       drop, state, heater, enter,
       restartPC() { stuckPairing = false; opt.pairing = 'accept'; note('PC restarted'); closeLink('by the restart'); },

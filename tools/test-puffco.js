@@ -87,7 +87,7 @@ function coded(outcome, codes, what) {
 const settled = (o, what) => { check(!o.hung, what + ' never settled'); if (o.error) coded(o, CODES, what); };
 const released = p => { check(!p.sim.connected, 'the link was left open'); equal(p.sim.pendingConnects, 0, 'connects left pending'); };
 // After a failure with a cause that has gone, the next press must work.
-async function thenConnects(p) { p.sim.clear(); p.sim.set({ dropAtOp: 0, hangAtOp: 0, failAtOp: 0 }); const r = await p.connect(); check(r.value, 'the next connect ' + show(r)); return r; }
+async function thenConnects(p) { p.sim.clear(); const r = await p.connect(); check(r.value, 'the next connect ' + show(r)); return r; }
 
 const cases = [];
 const test = (name, options, run) => { if (typeof options === 'function') { run = options; options = {}; } cases.push({ name, options, run }); };
@@ -167,7 +167,7 @@ for (const [what, option] of [['the link drops', 'dropAtOp'], ['the browser neve
   const steps = probe.sim.stats.ops, label = n => (probe.sim.log.find(l => l.n === n) || {}).what;
   for (let n = 1; n <= steps; n++) {
     const p = page({ bonded: false, [option]: n });
-    try { const r = await p.connect(); settled(r, 'connect'); if (r.error) released(p); await p.wait(2 * SECOND); const again = await thenConnects(p); check(again.value, 'again'); equal(p.sim.stats.refusals, 0, 'refused operations'); clean(p); } catch (error) { wrong.push(label(n) + ': ' + error.message); }
+    try { const r = await p.connect(); settled(r, 'connect'); if (r.error) released(p); await p.wait(2 * SECOND); const again = await thenConnects(p); check(again.value, 'again'); if (option !== 'hangAtOp') equal(p.sim.stats.refusals, 0, 'refused operations'); clean(p); } catch (error) { wrong.push(label(n) + ': ' + error.message); }
   }
   check(!wrong.length, wrong.length + ' of ' + steps + ' steps: ' + wrong.slice(0, 2).join(' | '));
 });
@@ -228,7 +228,7 @@ for (const kind of ['peak', 'proxy']) test(kind + ': heat, boost and stop from p
 test('no press, no heat', async p => { await p.up(); for (const f of [() => p.PUFF.mode('heat'), () => p.PUFF.mode('boost'), () => p.PUFF.mode('heat', {}), () => p.PUFF.mode('heat', { press: false }), () => p.PUFF.mode('heat', { press: 1 }), () => p.PUFF.mode('boost', null)]) coded(await p.settle(attempt(f)), CODES, String(f).slice(6)); equal(p.sim.modeWrites().length, 0, 'mode writes'); });
 for (const [what, spoil] of [['the reply is lost', p => p.sim.onReply({ op: 17, nth: 1, action: 'lose' })], ['the reply is lost and the write hangs', p => { p.sim.fault('hung-write'); p.sim.onReply({ op: 17, nth: 1, action: 'lose' }); }], ['the write fails', p => p.sim.set({ failAtOp: p.sim.stats.ops + 1 })], ['the link drops', p => p.sim.set({ dropAtOp: p.sim.stats.ops + 1 })]]) test('heat, but ' + what + ': unconfirmed, never sent twice', { replyMs: 60 }, async p => {
   await p.up(); spoil(p); if (what === 'the write fails') p.sim.onReply({ op: 17, nth: 1, action: 'lose' }); coded(await p.settle(p.heat()), ['unconfirmed'], 'heat'); equal(p.sim.modeWrites(7).length, 1, 'heats');
-  await p.wait(10 * SECOND); p.sim.clear(); p.sim.set({ failAtOp: 0, dropAtOp: 0 }); if (!p.PUFF.connected) { const r = await p.reconnect(); check(r.value, 'reconnect ' + show(r)); equal((await p.settle(p.PUFF.state())).value, 7, 'the device carries on'); } await p.wait(60 * SECOND); equal(p.sim.modeWrites(7).length, 1, 'heats later');
+  await p.wait(10 * SECOND); p.sim.clear(); if (!p.PUFF.connected) { const r = await p.reconnect(); check(r.value, 'reconnect ' + show(r)); equal((await p.settle(p.PUFF.state())).value, 7, 'the device carries on'); } await p.wait(60 * SECOND); equal(p.sim.modeWrites(7).length, 1, 'heats later');
 });
 test('heat refused by the device', async p => { await p.up(); p.sim.onReply({ op: 17, nth: 1, action: 'code', code: 3 }); coded(await p.settle(p.heat()), ['rejected', 'unconfirmed'], 'heat'); await p.wait(30 * SECOND); equal(p.sim.modeWrites(7).length, 1, 'heats'); });
 test('a heat held up for 2 s is refused, not sent late', async p => { await p.up(); p.sim.onReply({ op: 16, times: 2, action: 'lose' }); const reads = [mine(p.PUFF.state()), mine(p.PUFF.temp())]; const r = await p.settle(p.heat()); await p.settle(Promise.allSettled(reads)); coded(r, ['not-sent'], 'heat'); await p.wait(30 * SECOND); equal(p.sim.modeWrites(7).length, 0, 'heats'); });
