@@ -228,7 +228,7 @@
         <label>Time <input id="strainSessionSeconds" type="number" min="15" max="120" step="1" value="40"><span>sec</span></label>
       </div>
       <button id="strainSmoke" class="strain-smoke" type="button">Smoke: selected strain</button>
-      <small id="strainSessionNote">Saves this recipe to the selected strain. It changes the Peak only after you press Smoke.</small>
+      <small id="strainSessionNote">Saves this recipe to the selected strain. It changes your Puffco only after you press Smoke.</small>
     </section>
     <div class="strain-label">Add a real product</div>
     <form id="strainForm" class="strain-form">
@@ -80378,7 +80378,7 @@ function askAboutTies(npc){
 }
 function askForDirection(npc){const profile=livingProfile(npc),lead=livingLeadFor(npc);if(!lead){writeDialogue(npc,'No map needed','You: “Where should I go from here?”\n\n'+npc.name+' smiles. “You have already found the places most people spend a lifetime missing. Wander where the lamps look warm.”',[{label:'Ask what has changed around here',action:()=>askAboutVaneth(npc)},{label:'Return to the conversation',action:showDialogueGreeting},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}const bearing=bearingFromPlayer(lead),hint=npc.name+' points '+bearing.dir+'. “'+bearing.how+'.”';writeDialogue(npc,'A local direction','You: “Where should I go from here?”\n\n'+npc.name+': “Try '+lead.name+'. '+(profile.leadId===lead.id?'It has a way of making the city make sense.':'It is the next place I would send a person who wants to understand Vaneth.')+'”\n\n'+hint,[{label:'Ask why that place matters',action:()=>askLandmarkStory(npc,lead)},{label:'Ask what has changed around here',action:()=>askAboutVaneth(npc)},{label:'Return to the conversation',action:showDialogueGreeting},{label:'Leave the conversation',action:closeDialogue,leave:true}]);}
 function askLandmarkStory(npc,lead){const profile=livingProfile(npc),stories=['It is where I go when I need to remember the city is made of people, not stone.','I have watched strangers arrive there as strangers and leave with a name to carry.','Every district has a place that tells the truth about it. For me, that is this one.'];writeDialogue(npc,'Why that place matters','You: “Why '+lead.name+'?”\n\n'+npc.name+': “'+stories[nameIndex(npc.name+lead.id,stories.length)]+' It brings back '+profile.memory+'.”',[{label:'Keep the direction',action:()=>askForDirection(npc)},{label:'Offer something from your jar',action:()=>offerFromJar(npc)},{label:'Return to the conversation',action:showDialogueGreeting},{label:'Leave the conversation',action:closeDialogue,leave:true}]);}
-async function beginDialogueSmokeSession(npc,strain){const bridge=globalThis.emberwatchPeakSession,recipeF=smokeSessionTemp(strain.sessionF),recipeSeconds=smokeSessionSeconds(strain.sessionSeconds);if(!bridge){writeDialogue(npc,'The Peak is not ready','The control deck is still waking up. Give it a moment, then try again.',[{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}const status=bridge.status();if(!status.connected){writeDialogue(npc,'A quiet preparation',npc.name+' glances toward the dark glass. “Connect your Peak first. We have time.”',[{label:'Open Peak controls',action:()=>{closeDialogue();togglePuff(true);}},{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}if(!status.lorax){writeDialogue(npc,'A different kind of Peak','This Peak does not expose the custom session controls Emberwatch needs for a shared smoke.',[{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}if(status.busy||status.active){writeDialogue(npc,'Already underway',npc.name+' listens for the little machine. “Let the cycle already in motion have its time.”',[{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}try{await bridge.beginStrainSession({strainId:strain.id,strainName:strain.name,targetF:recipeF,seconds:recipeSeconds,npcKey:livingNpcKey(npc)});closeDialogue();}catch(error){writeDialogue(npc,'The moment pauses','The Peak did not begin the session: '+String(error?.message||error),[{label:'Try again',action:()=>beginDialogueSmokeSession(npc,strain)},{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);}}
+async function beginDialogueSmokeSession(npc,strain){const bridge=globalThis.emberwatchPeakSession,recipeF=smokeSessionTemp(strain.sessionF),recipeSeconds=smokeSessionSeconds(strain.sessionSeconds);if(!bridge){writeDialogue(npc,'Your Puffco is not ready','The control deck is still waking up. Give it a moment, then try again.',[{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}const status=bridge.status();if(!status.connected){writeDialogue(npc,'A quiet preparation',npc.name+' glances toward the dark glass. “Connect your Puffco first. We have time.”',[{label:'Open Puffco controls',action:()=>{closeDialogue();togglePuff(true);}},{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}if(!status.lorax){writeDialogue(npc,'An older kind of Puffco','It runs old firmware, so it cannot take a shared smoke. The Puffco app can update it.',[{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}if(status.busy||status.active){writeDialogue(npc,'Already underway',npc.name+' listens for the little machine. “Let the cycle already in motion have its time.”',[{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);return;}try{await bridge.beginStrainSession({strainId:strain.id,strainName:strain.name,targetF:recipeF,seconds:recipeSeconds,npcKey:livingNpcKey(npc)});closeDialogue();}catch(error){writeDialogue(npc,'The moment pauses','The session did not begin. '+String(error?.message||error),[{label:'Try again',action:()=>beginDialogueSmokeSession(npc,strain)},{label:'Return to the jar',action:()=>offerFromJar(npc,strain)},{label:'Leave the conversation',action:closeDialogue,leave:true}]);}}
 function offerFromJar(npc){const strain=currentStrain();
   // Somebody who has heard you were sharing with the person they cannot stand
   // is not going to take the jar from you tonight.
@@ -81579,7 +81579,7 @@ function seedWaxStock(){ if(strainJournal.seededWaxStock)return; const known=new
 function addReferenceLine(container,label,value){if(!value)return;const line=document.createElement('p'),title=document.createElement('b');title.textContent=label+': ';line.append(title,document.createTextNode(value));container.append(line);}
 function makeReferenceNotes(reference,open=false){if(!reference)return null;const details=document.createElement('details'),summary=document.createElement('summary');details.className='strain-reference';details.open=open;summary.textContent='Smoke notes · '+reference.match;details.append(summary);addReferenceLine(details,'Grown from',reference.lineage);addReferenceLine(details,'Kept by',reference.keeper);addReferenceLine(details,'Found in',reference.origin);addReferenceLine(details,'Smoke scent',reference.terpenes.length?reference.terpenes.join(' · '):'follow the scent of the jar');addReferenceLine(details,'Nose & flavor',reference.aromas.join(' · '));addReferenceLine(details,'Common tale',reference.effects.join(' · '));addReferenceLine(details,'Keeper’s note',reference.note);return details;}
 function makeReferenceCard(record){return makeReferenceNotes(record.reference,record.id===strainJournal.currentId);}
-function renderStrainSession(current){const section=document.getElementById('strainSession'),target=document.getElementById('strainSessionF'),seconds=document.getElementById('strainSessionSeconds'),button=document.getElementById('strainSmoke'),note=document.getElementById('strainSessionNote');section.hidden=!current;if(!current)return;const targetF=smokeSessionTemp(current.sessionF),duration=smokeSessionSeconds(current.sessionSeconds);current.sessionF=targetF;current.sessionSeconds=duration;if(document.activeElement!==target)target.value=targetF;if(document.activeElement!==seconds)seconds.value=duration;button.textContent='Smoke: '+current.name+' · '+targetF+'°F';note.textContent='Saves '+targetF+'°F for '+duration+' seconds to '+current.name+'. It changes the Peak only after you press Smoke.';}
+function renderStrainSession(current){const section=document.getElementById('strainSession'),target=document.getElementById('strainSessionF'),seconds=document.getElementById('strainSessionSeconds'),button=document.getElementById('strainSmoke'),note=document.getElementById('strainSessionNote');section.hidden=!current;if(!current)return;const targetF=smokeSessionTemp(current.sessionF),duration=smokeSessionSeconds(current.sessionSeconds);current.sessionF=targetF;current.sessionSeconds=duration;if(document.activeElement!==target)target.value=targetF;if(document.activeElement!==seconds)seconds.value=duration;button.textContent='Smoke: '+current.name+' · '+targetF+'°F';note.textContent='Saves '+targetF+'°F for '+duration+' seconds to '+current.name+'. It changes your Puffco only after you press Smoke.';}
 function renderStrainJournal(){ const current=currentStrain(),currentName=document.getElementById('strainCurrent'),currentMeta=document.getElementById('strainCurrentMeta'),list=document.getElementById('strainList'); currentName.textContent=current?current.name:'nothing selected'; currentMeta.textContent=current?productLabel(current)+' · '+current.uses.length+' heat cycles logged':strainJournal.records.length+' saved products · choose one when you begin a session.';renderStrainSession(current); list.replaceChildren(); if(!strainJournal.records.length){ const empty=document.createElement('div');empty.className='strain-empty';empty.textContent='Your private journal is empty. Add what you are using to keep it here.';list.append(empty);return; } for(const record of strainJournal.records){ const card=document.createElement('div'),detail=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small'),actions=document.createElement('div'),select=document.createElement('button'),remove=document.createElement('button'); card.className='strain-card'+(record.id===strainJournal.currentId?' active':''); name.textContent=record.name; const parts=[productLabel(record),record.uses.length+' heat '+(record.uses.length===1?'cycle':'cycles')];if(record.uses.length)parts.push('last '+strainDate(record.uses[record.uses.length-1]));if(record.notes)parts.push(record.notes);meta.textContent=parts.filter(Boolean).join(' · '); detail.append(name,meta);actions.className='strain-actions';select.textContent=record.id===strainJournal.currentId?'current':'use now';select.disabled=record.id===strainJournal.currentId;select.onclick=()=>{strainJournal.currentId=record.id;saveStrainJournal();renderStrainJournal();showGameToast(record.name+' is now your current strain.');};remove.className='remove';remove.textContent='remove';remove.onclick=()=>{if(!confirm('Remove '+record.name+' from your private strain journal?'))return;strainJournal.records=strainJournal.records.filter(item=>item.id!==record.id);if(strainJournal.currentId===record.id)strainJournal.currentId=null;saveStrainJournal();renderStrainJournal();};actions.append(select,remove);card.append(detail,actions);const reference=makeReferenceCard(record);if(reference)card.append(reference);list.append(card); } }
 function recordStrainSession(strainId=null){ const current=strainId?strainJournal.records.find(record=>record.id===strainId):currentStrain();if(!current)return;current.uses.push(new Date().toISOString());current.uses=current.uses.slice(-100);saveStrainJournal();renderStrainJournal(); }
 const strainPanel=document.getElementById('strainPanel');
@@ -81615,7 +81615,7 @@ const PUFF=(function(){
   // An unrenamed Peak advertises its address as its name; these are the
   // address prefixes puff.social lists for Puffco devices.
   const PUFFCO_NAME_PREFIXES='000B57 003C84 040D84 048727 04CD15 04E3E5 086BD7 08B95F 08DDEB 0C2A6F 0C4314 0CAE5F 0CEFF6 142D41 14B457 187A3E 1C34F1 1CC089 286847 287681 28DBA7 2C1165 30FB10 3410F4 3425B4 38398F 385B44 385CFB 3C2EF5 403059 44E2F8 4C5BB3 4C97A1 50325F 540F57 583BC2 588E81 5C0272 5CC7C1 60A423 60B647 60EFAB 680AE2 6C5CB1 6CFD22 705464 70AC08 70C59C 7CC6B6 804B50 842712 842E14 847127 84B4DB 84BA20 84FD27 881A14 8C65A3 8C6FB9 8CF681 9035EA 90395E 90AB96 90FD9F 943469 94B216 94DEB8 94EC32 980C33 A46DD4 A49E69 B0C7DE B43522 B43A31 B4E3F9 BC026E BC33AC C4D8C8 CC86EC CCCCCC D0CF5E D44867 D87A3B DC8E95 E0798D E406BF E8E07E EC1BBD ECF64C F082C0 F0AD4E F4B3B1 F84477 FC4D6A'.split(' ');
-  const LEGACY={ services:['06caf9c0-74d3-454f-9be9-e30cd999c17a','f9a98c15-c651-4f34-b656-d100bf580000'], off:{seed:'e0',battery:'20',temp:'25',tempCmd:'26',mode:'40',state:'22'}, key:'FUrZc0WilhUBteT2JlCc+A==' };
+  const LEGACY={ services:['06caf9c0-74d3-454f-9be9-e30cd999c17a','f9a98c15-c651-4f34-b656-d100bf580000'], off:{seed:'e0',battery:'20',temp:'25',mode:'40',state:'22'}, key:'FUrZc0WilhUBteT2JlCc+A==' };
   // One link is one connection to one device: its characteristics, its number
   // format, its queue and the replies it waits for. An attempt is one press of
   // Connect (or one reconnect) and may go through up to three links. Everything
@@ -81774,7 +81774,7 @@ const PUFF=(function(){
   function u16(n){ const b=new Uint8Array(2); new DataView(b.buffer).setUint16(0,n,true); return b; }
   function f32(n){ const b=new Uint8Array(4); new DataView(b.buffer).setFloat32(0,n,true); return b; }
   function cat(...a){ const n=a.reduce((s,b)=>s+b.length,0), out=new Uint8Array(n); let i=0; a.forEach(b=>{out.set(b,i);i+=b.length;}); return out; }
-  function offsetOf(uuid){ const i=uuid.toLowerCase().indexOf('d100bf58'); return i<0?null:uuid.substr(i+8,2).toLowerCase(); }
+  function offsetOf(uuid){ const i=uuid.toLowerCase().indexOf('d100bf58'); return i<0?null:uuid.slice(-2).toLowerCase(); }
   function write(ch,data){
     // Method presence describes the browser API, not this characteristic.
     // Prefer no-response only when advertised; older Peak channels can require
@@ -82127,6 +82127,10 @@ const PUFF=(function(){
   // The link a public call works on. A call keeps the link it began with
   // through all its steps, so half of a change never lands on another one.
   function liveLink(){ if(link?.live&&!link.dead)return link; throw puffError('not-connected','No Puffco is connected. Press Connect first.'); }
+  // The old protocol is read only here: its controls have never been tried on a
+  // device, and the Puffco app moves such a Peak to current firmware.
+  function needsCurrentFirmware(L){ if(L.protocol!=='Lorax')throw puffError('old-firmware','This Puffco runs old firmware, so Emberwatch only shows its readings. Update it in the Puffco app.'); }
+  const setting=work=>onLink((L,...args)=>{ needsCurrentFirmware(L); return work(L,...args); });
   const onLink=work=>async(...args)=>{ const L=liveLink(); try{ return await work(L,...args); }catch(error){ throw isCoded(error)?error:explain(error,L); } };
   function legacyChar(L,off){ const ch=L.chars[off]; if(!ch)throw puffError('not-sent','This older Puffco does not offer that.'); return ch; }
   async function legacyRead(L,off){ const ch=legacyChar(L,off),d=await gatt(L,'legacy read',5000,()=>ch.readValue()); return d.byteLength>=4?d.getFloat32(0,true):d.getUint8(0); }
@@ -82225,11 +82229,9 @@ const PUFF=(function(){
   async function appliedTemp(L,celsius){ await pause(L,90); const effective=await readValue(L,'/p/app/thc/temp',10); if(!near(effective,celsius))throw notSaved(L,'new temperature'); return effective; }
   async function setTemp(L,celsius){
     const c=checkTemperature(celsius);
-    if(L.protocol!=='Lorax'){ const ch=legacyChar(L,LEGACY.off.tempCmd); await gatt(L,'legacy temperature',5000,()=>write(ch,f32(c))); return c; }
     await writeProfileTemp(L,await currentProfile(L),c); return appliedTemp(L,c);
   }
   async function activateProfile(L,profile,celsius){
-    if(L.protocol!=='Lorax')return setTemp(L,celsius);
     if(!Number.isInteger(profile)||profile<0||profile>3)throw puffError('range','Choose heat profile 1, 2, 3 or 4.');
     const c=checkTemperature(celsius);
     await writeProfileTemp(L,profile,c); await loraxWrite(L,'/p/app/hcs',Uint8Array.of(profile)); await pause(L,90);
@@ -82237,7 +82239,6 @@ const PUFF=(function(){
     return appliedTemp(L,c);
   }
   async function setSessionTime(L,seconds){
-    if(L.protocol!=='Lorax')throw puffError('not-sent','This older Puffco does not take a session duration from Emberwatch.');
     checkDuration(seconds);
     // Save the selected profile as well as the currently active heat cycle.
     // Writing only the /p (present) value made a duration look accepted but
@@ -82251,7 +82252,6 @@ const PUFF=(function(){
     return saved;
   }
   async function setProfileRgb(L,rgb){
-    if(L.protocol!=='Lorax')throw puffError('not-sent','This older Puffco does not take a light color from Emberwatch.');
     if(L.numberFormat==='integer')throw puffError('not-sent','The Proxy keeps its light in a different layout from the Peak Pro, so Emberwatch does not write it. Nothing was sent.');
     if(!Array.isArray(rgb)||rgb.length!==3||rgb.some(value=>!Number.isFinite(value)))throw puffError('range','Choose a valid RGB color.');
     const color=rgb.map(value=>Math.max(0,Math.min(255,Math.round(value))));
@@ -82271,20 +82271,18 @@ const PUFF=(function(){
   // reconnect. When its fate is unknown the player is told to look.
   const HEAT_WINDOW=2000;
   const lateError=L=>puffError('not-sent','Nothing was sent: the '+modelOf(L)+' was busy too long after your press. Press again.');
-  const MODES={Lorax:{heat:7,boost:9,sleep:1},legacy:{heat:7,sleep:1}};
+  const MODES={heat:7,boost:9,sleep:1};
   async function sendMode(L,name,{press=false,pressedAt}={}){
     if(name==='idle')return stopHeat(L);
-    const command=Object.hasOwn(MODES[L.protocol],name)?MODES[L.protocol][name]:undefined, heat=name==='heat'||name==='boost';
-    if(command===undefined)throw puffError('not-sent',name==='boost'?'This older Puffco cannot be boosted from Emberwatch.':'Emberwatch does not know that action, so nothing was sent.');
+    needsCurrentFirmware(L);
+    const command=Object.hasOwn(MODES,name)?MODES[name]:undefined, heat=name==='heat'||name==='boost';
+    if(command===undefined)throw puffError('not-sent','Emberwatch does not know that action, so nothing was sent.');
     if(heat&&press!==true)throw puffError('not-sent','Heat starts only from your own press. Nothing was sent.');
-    if(L.protocol==='Lorax'&&!L.numberFormat)throw puffError('format-unknown','Emberwatch has not yet read how this Puffco stores its numbers, so nothing was sent. Wait a moment for a reading and try again.');
+    if(!L.numberFormat)throw puffError('format-unknown','Emberwatch has not yet read how this Puffco stores its numbers, so nothing was sent. Wait a moment for a reading and try again.');
     const at=Number.isFinite(pressedAt)?Math.min(pressedAt,now()):now(); let started=false;
     const before=()=>{ if(heat){ if(now()-at>HEAT_WINDOW)throw lateError(L); if(at<L.stoppedAt)throw stoppedFirst(); } started=true; };
     const options={heat,before,...(heat?{retryMs:0,expires:Math.max(1,HEAT_WINDOW-(now()-at))}:{})};
-    const send=()=>{
-      if(L.protocol==='Lorax')return loraxCommand(L,0x11,writeBody('/p/app/mc',Uint8Array.of(command)),{...options,label:name,timeoutMs:3000});
-      const ch=legacyChar(L,LEGACY.off.mode); return gatt(L,name,3000,()=>write(ch,f32(command)),options);
-    };
+    const send=()=>loraxCommand(L,0x11,writeBody('/p/app/mc',Uint8Array.of(command)),{...options,label:name,timeoutMs:3000});
     if(!heat){ await send(); return; }
     try{ await send(); }catch(raw){
       const error=explain(raw,L,name);
@@ -82321,9 +82319,9 @@ const PUFF=(function(){
     get onDrop(){return dropped;}, set onDrop(callback){dropped=typeof callback==='function'?callback:null;},
     get connected(){return !!(link?.live&&link.device.gatt.connected);}, get device(){return link?.device||shownDevice;}, get protocol(){return link?.protocol||'';}, get model(){return link?modelOf(link):lastModel;},
     get lastProfileSlotRaw(){return lastProfileSlotRaw;}, get connectLog(){return connectLog.slice();}, notePairing,
-    // readOnly: a Lorax device whose number format is not yet known. The panel
-    // keeps its controls off meanwhile, and loraxWrite refuses regardless.
-    get numberFormat(){return link?.numberFormat||'';}, get heaterPath(){return link?.heaterPath||'';}, get readOnly(){return link?.protocol==='Lorax'&&!link.numberFormat;},
+    // readOnly: a device on the old protocol, or one whose number format is not
+    // yet known. The panel keeps its controls off, and the writes refuse anyway.
+    get numberFormat(){return link?.numberFormat||'';}, get heaterPath(){return link?.heaterPath||'';}, get readOnly(){return !!link?.protocol&&(link.protocol!=='Lorax'||!link.numberFormat);},
     disconnect,
     // The permission goes too, so a reload does not bring the device back.
     forget(){ disconnect(); const old=remembered||(granted.length===1?granted[0]:null); remembered=null; granted=[]; lastModel='Puffco'; try{ if(typeof old?.forget==='function')Promise.resolve(old.forget()).catch(()=>{}); }catch{} },
@@ -82337,7 +82335,7 @@ const PUFF=(function(){
     profileRgb:onLink(profileRgb),
     state:onLink(async L=>{ if(L.protocol!=='Lorax')return legacyRead(L,LEGACY.off.state); const d=await loraxRead(L,'/p/app/stat/id',1); if(!d.length)throw unreadable(L); return d[0]; }),
     activeProfile:onLink(L=>L.protocol==='Lorax'?currentProfile(L):null),
-    setTemp:onLink(setTemp), activateProfile:onLink(activateProfile), setSessionTime:onLink(setSessionTime), setProfileRgb:onLink(setProfileRgb),
+    setTemp:setting(setTemp), activateProfile:setting(activateProfile), setSessionTime:setting(setSessionTime), setProfileRgb:setting(setProfileRgb),
     // heat and boost need {press:true}; pressedAt (event.timeStamp) makes the
     // two seconds count from the press itself.
     mode:onLink(sendMode), stop:onLink(stopHeat)
@@ -82390,6 +82388,7 @@ const PUFF=(function(){
     'unconfirmed':it=>['No answer came back, so it may or may not have started.','Look at '+it+'. If it is heating and should not be, use its own button.'],
     'not-sent':()=>['That took too long, so nothing was sent.','Press it again.'],
     'not-connected':()=>['No Puffco is connected.','Connect one in the Puffco panel first.'],
+    'old-firmware':it=>['Your Puffco runs old firmware, so Emberwatch only shows its readings.','Update it in the Puffco app, then connect again.'],
     'format-unknown':it=>['Emberwatch is still reading '+it+'.','Wait a few seconds, then try again.'],
     'other-tab':it=>[cap(it)+' is in use in another Emberwatch tab.','Close that tab, then press Try again.'],
     'gave-up':it=>['Could not get '+it+' back.','Wake it, keep it close, and press Try again.'],
@@ -82609,7 +82608,7 @@ const PUFF=(function(){
     mustBeIdle(await readState());still();
     let target,start;
     if(smoke){
-      if(PUFF.protocol!=='Lorax')throw tell('This older Puffco cannot take strain sessions.','Use Heat instead.');
+      if(PUFF.protocol!=='Lorax')throw coded('old-firmware');
       const strain=strainJournal.records.find(record=>record.id===smoke.strainId);if(!strain)throw tell('That strain is no longer in your journal.');
       const targetF=smokeSessionTemp(smoke.targetF),seconds=smokeSessionSeconds(smoke.seconds);
       // Only what differs is saved, so a second press starts at once.
@@ -82752,7 +82751,7 @@ const PUFF=(function(){
     clearReadings(back);warmupPlatform=platformId();migrateLegacyWarmups();warmupSamples=loadWarmups();lastWarmupSeconds=null;freshLink=true;
     document.querySelector('[data-profile-slot="3"] span').textContent=isProxy()?'Hottest':'Peak';
     $('pLightNote').textContent=isProxy()?'The Proxy’s light cannot be changed from here yet.':'One solid color. Your spells take it too.';
-    setLink('connected');setNote(back?'Connected again.':isProxy()?'Connected. Heating a Proxy from here is new, so keep an eye on it the first time.':'');
+    setLink('connected');setNote(back?'Connected again.':PUFF.protocol==='legacy'?'Connected. It runs old firmware, so Emberwatch only shows its readings. Update it in the Puffco app.':isProxy()?'Connected. Heating a Proxy from here is new, so keep an eye on it the first time.':'');
     // It can drop in the moment between the client's answer and this.
     if(!PUFF.connected){linkLost('dropped as soon as it connected');return;}
     const epoch=linkEpoch,profile=await safely(()=>PUFF.activeProfile());if(epoch!==linkEpoch||link!=='connected')return;

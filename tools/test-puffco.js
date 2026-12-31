@@ -121,6 +121,11 @@ test('the members the page already uses are all there', async p => {
   const added = 'reconnect canReconnect cancelConnect connecting onDrop stop model forget'.split(' '), missing = [...need, ...added].filter(k => !(k in p.PUFF)); equal(missing.join(' '), '', 'missing');
 });
 test('legacy Peak connects', { kind: 'legacy' }, async p => { const r = await p.up(); equal(r.value.protocol, 'legacy', 'protocol'); equal(p.PUFF.model, 'Puffco', 'model'); near((await p.settle(p.PUFF.temp())).value, 265.6, 'target °C'); });
+test('legacy Peak is read only', { kind: 'legacy' }, async p => {
+  await p.up(); equal(p.PUFF.readOnly, true, 'readOnly');
+  for (const work of [() => p.PUFF.mode('heat', { press: true }), () => p.PUFF.mode('boost', { press: true }), () => p.PUFF.setTemp(260), () => p.PUFF.activateProfile(1, 260)]) equal((await p.settle(work())).error?.code, 'old-firmware', 'refusal');
+  equal(p.sim.log.filter(line => /LEGACY WRITE/.test(JSON.stringify(line))).length, 0, 'writes');
+});
 
 // ---- pairing -------------------------------------------------------------------
 for (const [name, options] of [['answered in 3 s', {}], ['answered in 20 s', { pairMs: 20000 }], ['already under way in Windows, done after 8 s', { pairing: 'busy' }]])
