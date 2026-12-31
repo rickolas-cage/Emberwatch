@@ -9,6 +9,11 @@ contextBridge.exposeInMainWorld('emberBluetooth', {
   onDevices(handler) {
     ipcRenderer.on('ember:bluetooth-devices', (_event, devices) => handler(devices));
   },
+  // Said before every request for a device. It waits for the main process, so a
+  // request still open there is answered before the new one can arrive.
+  begin() {
+    ipcRenderer.sendSync('ember:bluetooth-begin');
+  },
   select(deviceId) {
     ipcRenderer.send('ember:bluetooth-select', String(deviceId || ''));
   },

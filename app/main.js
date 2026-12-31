@@ -23,6 +23,8 @@ let mainWindow = null;
 // Electron hands us a callback to pick a device with. We hold it while the
 // renderer shows its own chooser.
 let bluetoothCallback = null;
+// The player closed the chooser before Electron had handed over a callback.
+let bluetoothCancelled = false;
 let bluetoothPairingCallback = null;
 let selectedBluetoothDevice = '';
 // The names of the devices in the last list the chooser showed, by id, so the
@@ -37,7 +39,7 @@ function displayName(value) {
 }
 
 // Tells the Puffco panel what happened to a pairing request, so a failed bond
-// shows up as one instead of as a Peak that "did not answer".
+// shows up as one instead of as a device that "did not answer".
 function reportPairing(win, report) {
   try { if (win && !win.isDestroyed()) win.webContents.send('ember:bluetooth-pairing', report); } catch {}
 }
@@ -53,9 +55,25 @@ function resolveBluetooth(deviceId) {
   if (!bluetoothCallback) return;
   const callback = bluetoothCallback;
   bluetoothCallback = null;
-  selectedBluetoothDevice = deviceId || '';
-  selectedBluetoothName = bluetoothDeviceNames.get(selectedBluetoothDevice) || '';
-  callback(selectedBluetoothDevice);
+  // A cancelled chooser leaves the earlier choice standing: the page can still
+  // reconnect to that device, and Windows may ask to pair with it again.
+  if (deviceId) {
+    selectedBluetoothDevice = deviceId;
+    selectedBluetoothName = bluetoothDeviceNames.get(deviceId) || '';
+  }
+  callback(deviceId || '');
+}
+
+// A new request, or a page that has gone, ends the one before it. Otherwise
+// its promise in the page would never settle.
+function supersedeBluetooth() {
+  bluetoothCancelled = false;
+  resolveBluetooth('');
+}
+
+function cancelBluetooth() {
+  bluetoothCancelled = !bluetoothCallback;
+  resolveBluetooth('');
 }
 
 function createWindow() {
@@ -82,7 +100,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      // The Puffco panel keeps polling the Peak while you play; without this
+      // The Puffco panel keeps polling the device while you play; without this
       // Chromium throttles timers and rAF whenever the window loses focus.
       backgroundThrottling: false
     }
@@ -95,6 +113,11 @@ function createWindow() {
   // its own picker in the game's own style.
   mainWindow.webContents.on('select-bluetooth-device', (event, deviceList, callback) => {
     event.preventDefault();
+    if (bluetoothCancelled) {
+      bluetoothCancelled = false;
+      callback('');
+      return;
+    }
     bluetoothCallback = callback;
     bluetoothDeviceNames = new Map(deviceList.map(device => [device.deviceId, device.deviceName || '']));
     mainWindow.webContents.send(
@@ -105,6 +128,8 @@ function createWindow() {
       }))
     );
   });
+
+  for (const gone of ['did-navigate', 'render-process-gone']) mainWindow.webContents.on(gone, supersedeBluetooth);
 
   // Windows/Linux pairing is separate from discovery. Without a handler,
   // Electron cancels requests that need validation; Chrome supplies its own.
@@ -288,10 +313,22 @@ function createWindow() {
   mainWindow.loadURL('app://emberwatch/index.html');
 }
 
+ipcMain.on('ember:bluetooth-begin', event => { supersedeBluetooth(); event.returnValue = true; });
 ipcMain.on('ember:bluetooth-select', (_event, deviceId) => resolveBluetooth(deviceId));
-ipcMain.on('ember:bluetooth-cancel', () => resolveBluetooth(''));
+ipcMain.on('ember:bluetooth-cancel', cancelBluetooth);
+
+// Only one program at a time can hold the device, so a second launch brings
+// the running game to the front instead of opening another beside it.
+const onlyInstance = !!process.env.EMBERWATCH_SMOKE || app.requestSingleInstanceLock();
+if (!onlyInstance) app.quit();
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
 
 app.whenReady().then(() => {
+  if (!onlyInstance) return;
   protocol.handle('app', request => {
     const { pathname } = new URL(request.url);
     const relative = decodeURIComponent(pathname).replace(/^\/+/, '');

@@ -1,7 +1,7 @@
 # Emberwatch
 
 **A first-person dark-fantasy city at night that is also a live Bluetooth
-controller for a Puffco Peak Pro and a Dr. Dabber Switch 2.**
+controller for a Puffco Peak Pro or Proxy and a Dr. Dabber Switch 2.**
 
 You walk Vaneth, a walled black city under a cobalt sky: its wards and
 avenues, markets, a cathedral whose bells turn the watches, taverns and guild
@@ -65,8 +65,17 @@ the release, its notes and the installer.
   reference places.
 - **Night** — physically based lighting, bloom, weather and rare sky events,
   and a procedural sound system (bells first).
-- **The devices** — the Puffco Peak Pro over the Lorax protocol, and the
-  Dr. Dabber Switch 2, reverse engineered from its own frames. The game sends
+- **The Puffco panel** (P) — connects a Peak Pro or a Proxy in Chrome, Edge or
+  the desktop app on a PC. After a drop it tries again by itself for about a
+  minute and a half, and picks a running heat up by reading it. When a
+  connection fails it says what to do next, and *Copy status* gathers the
+  details for a report. It heats only on your own press, never on a reconnect
+  or a retry, and *Stop heat* works at any time while connected. A dropped
+  connection does not stop a heat: use the device's own button. Heating a
+  Proxy from the game has not been tried on a real one yet, and a Proxy's
+  light cannot be changed from here. Only one app or tab can use the device at
+  a time.
+- **The Dr. Dabber Switch 2**, reverse engineered from its own frames. The game sends
   the Switch two frames and nothing else: `b1`, and `b9`, rebuilt each time
   from the settings the device itself last reported. Its other write opcodes
   change stored state, and one is a factory reset (`PROJECT.md` §5).
