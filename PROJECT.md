@@ -7312,6 +7312,30 @@ PUP app-version read (the Peak asks to bond) → subscribe reply and event →
 350 ms → Lorax version → limits → seed → unlock (the second form once, on a
 refusal) → firmware read. Nothing written but the commands themselves.
 
+### Puffco connection: how it works, and the Proxy (2026-12-31)
+
+- **One Bluetooth operation at a time.** A reply can arrive before the browser
+  reports the write finished. Chrome on Windows refuses a second write while
+  the first is pending ("GATT operation already in progress"), which is what
+  broke the Peak Pro from r175 on. The queue waits for both.
+- **The Proxy** speaks the same protocol but stores whole numbers where a Peak
+  Pro stores float32: temperatures in tenths of a °C, battery in hundredths of
+  a percent, durations in 5 ms ticks (inferred from `/p/app/stat/elap`, not
+  timed against a heat). Its heater is at `/p/app/htr/temp`; it refuses
+  `/p/htr/temp` with code 2. Read off a real Proxy on 2026-11-11. Its light is
+  stored in another layout and is never written.
+- **Heat and boost** go out once, for one press, within two seconds of it, or
+  not at all. Connecting and reconnecting only read. Stop goes ahead of
+  everything else.
+- **Pairing.** An unpaired Puffco connects and then never answers. A pairing
+  that Windows refuses within a tenth of a second every time is stuck in
+  Windows, and only restarting the PC has cleared it.
+- **Tests** run against a simulated device, `tools/puffco/sim-device.js`, which
+  is not a real Puffco: `node tools/test-puffco.js` for the client and
+  `node tools/puffco/test-panel.mjs` for the panel (needs `CHROMIUM` and
+  `PLAYWRIGHT_CORE`). Not yet tried on a real device: this version of the
+  client, and heating a Proxy from the game.
+
 ### Dr. Dabber Switch 2 — fully reverse engineered (r105)
 
 `docs/dr-dabber-switch2-frames.md` has all of it. Essentials:
