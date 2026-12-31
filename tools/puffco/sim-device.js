@@ -96,7 +96,7 @@
     reach: 'ok', connectMs: 700, connectFailMs: 5000, connectFails: 0, servicesMs: 500, opMs: 30, notifyMs: 60, writeMs: 40, replyMs: 15,
     settleMs: 200, // GUESS: commands sooner than this after both subscriptions are ignored
     pairing: 'accept', pairMs: 3000, pairBusyMs: 8000, pairTimeoutMs: 30000, dropAfterBond: 0, servicesMissing: 0, noServices: 0,
-    silent: false, hungWrites: false, hungReads: false, unlock: 'normal', busyReads: 0, zeroNumbers: false, eventChannel: true,
+    silent: false, hungWrites: false, hungReads: false, unlock: 'normal', busyReads: 0, zeroNumbers: false, rawTime: null, promptMs: 0, eventChannel: true,
     writeProps: { write: false, writeWithoutResponse: true }, dropAtOp: 0, hangAtOp: 0, failAtOp: 0, stuckOnDrop: false,
     preheatMs: 20000, cooldownMs: 12000, cycleScale: 1, heatPressMs: 2100, cancelConnect: true
   };
@@ -178,6 +178,7 @@
     function readPath(path) {
       if (path === '/p/app/stat/id') return Uint8Array.of(state());
       if (path === heaterPath) return opt.zeroNumbers ? new Uint8Array(4) : number(heater(), 10);
+      if (opt.rawTime && path === '/p/app/thc/time') return Uint8Array.from(opt.rawTime);
       const entry = table[path];
       return entry && opt.zeroNumbers && entry.length === 4 && !/fw/.test(path) ? new Uint8Array(4) : entry;
     }
@@ -319,9 +320,14 @@
       async stopNotifications() { const bad = this._guard(); if (bad) throw bad; const link = this._link; return operation(link, 'unsubscribe', opt.notifyMs, resolve => { link.subscribed.delete(this.uuid); resolve(this); }); }
     }
 
+    let promptUntil = 0;
     // Windows' pairing, started by reading a characteristic that needs a bond.
     function pair(link, finish, reject) {
+      // With a prompt from an earlier try still open, Chromium turns a second
+      // pairing of the same device away at once (WebBluetoothPairingManager).
+      if (promptUntil > now()) { note('second pairing turned away'); after(2, () => reject(error('NetworkError', 'Authentication canceled.'))); return; }
       note('pairing starts');
+      if (opt.promptMs) { promptUntil = now() + opt.promptMs; after(opt.promptMs, () => { bonded = true; note('the player answers the prompt'); }); return; }
       const kind = stuckPairing ? 'stuck' : opt.pairing, no = message => () => { note('pairing: ' + message); reject(error('NetworkError', message)); };
       const done = () => { if (link !== connection) return; bonded = true; note('bonded'); finish(); if (opt.dropAfterBond > 0) { opt.dropAfterBond--; after(20, () => drop('after bonding')); } };
       if (kind === 'accept') after(opt.pairMs, done);
