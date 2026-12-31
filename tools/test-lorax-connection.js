@@ -75,9 +75,11 @@ function simulated(mode) {
         assert.deepEqual(sim.commands.slice(0, 4), [2, 0, 1, 16], 'limits, seed, unlock, firmware read');
         assert.ok(sim.commands.slice(4).every(opcode => opcode === 16), 'after the unlock a connection only reads; no write of any kind');
       } else {
-        assert.match(outcome.error.message, mode === 'write-error' ? /GATT write failed/ : /did not answer the limits request/);
+        assert.equal(outcome.error.code, mode === 'write-error' ? 'not-sent' : 'silent');
+        assert.match(sim.client.connectLog.join('\n'), mode === 'write-error' ? /GATT write failed/ : /no answer to limits request/, 'the log keeps the original fault');
         assert.equal(sim.device.gatt.connected, false, 'failed setup releases the connection');
-        assert.deepEqual(sim.commands, mode === 'write-error' ? [2, 0, 0] : [2], 'setup command sequence stays bounded');
+        // An unanswered limits request is asked once more, unless its write never finished.
+        assert.deepEqual(sim.commands, mode === 'write-error' ? [2, 0, 0] : mode === 'silent' ? [2, 2] : [2], 'setup command sequence stays bounded');
       }
       console.log('ok Lorax ' + mode);
     }
