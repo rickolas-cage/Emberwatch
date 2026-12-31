@@ -12,7 +12,7 @@
   const mouse=(type,b)=>canvas.dispatchEvent(new MouseEvent(type,{button:b,bubbles:true,cancelable:true}));
   const hit=b=>{ if(mouse('mousedown',b))P.hooks.cast.some(f=>f({button:b}))||b===0&&P.cast(); }, unhit=b=>mouse('mouseup',b);
   const held=(node,on_,off)=>{ let id=null; const end=e=>{ for(const t of e.changedTouches)if(t.identifier===id){ id=null; node.classList.remove('in'); off&&off(); } };
-    node.addEventListener('touchstart',e=>{ e.preventDefault(); e.stopImmediatePropagation(); if(id!==null)return; id=e.changedTouches[0].identifier; node.classList.add('in'); on_(); },{passive:false,capture:true}); node.addEventListener('touchend',end); node.addEventListener('touchcancel',end); };
+    node.addEventListener('touchstart',e=>{ e.preventDefault(); e.stopImmediatePropagation(); if(id!==null&&[...e.touches].some(t=>t.identifier===id))return; id=e.changedTouches[0].identifier; node.classList.add('in'); on_(); },{passive:false,capture:true}); node.addEventListener('touchend',end); node.addEventListener('touchcancel',end); };
 
   // ---- the buttons
   const pad=el('<div id="thumbs"><button type="button" class="tb-hit" aria-label="Throw an ember, or swing"></button><button type="button" class="tb-jump"></button><button type="button" class="tb-guard">Guard</button><button type="button" class="tb-kick">Kick</button><button type="button" class="tb-arm"></button><button type="button" class="tb-low">Crouch</button><button type="button" class="tb-more" aria-expanded="false">More</button></div>');
@@ -40,10 +40,11 @@
   const stick=document.getElementById('stick'); let v=[0,0], sid=null, far=false;
   P.hooks.stick.push(()=>on()&&(special()||!!Mounts.riding()));   // whatever listens for keys has your feet as well
   function steer(on_=special()){ const [x,y]=v, want=on_?[y<-.38,y>.38,x<-.38,x>.38]:[]; WAYS.forEach((k,i)=>want[i]?press(k):let_go(k)); }
-  const lean=e=>{ for(const t of e.changedTouches){ if(sid===null&&e.type==='touchstart')sid=t.identifier; if(t.identifier!==sid)continue; const r=stick.getBoundingClientRect(), x=(t.clientX-r.left-r.width/2)/44, y=(t.clientY-r.top-r.height/2)/44; v=[x,y]; const run=Math.hypot(x,y)>1.45; if(run!==far){ far=run; stick.classList.toggle('run',run); run?press('ShiftLeft'):let_go('ShiftLeft'); } steer(); } };
+  const lean=e=>{ if(e.type==='touchstart'&&![...e.touches].some(t=>t.identifier===sid))sid=null; for(const t of e.changedTouches){ if(sid===null&&e.type==='touchstart')sid=t.identifier; if(t.identifier!==sid)continue; const r=stick.getBoundingClientRect(), x=(t.clientX-r.left-r.width/2)/44, y=(t.clientY-r.top-r.height/2)/44; v=[x,y]; const run=Math.hypot(x,y)>1.45; if(run!==far){ far=run; stick.classList.toggle('run',run); run?press('ShiftLeft'):let_go('ShiftLeft'); } steer(); } };
   const stop=e=>{ for(const t of e.changedTouches)if(t.identifier===sid){ sid=null; v=[0,0]; far=false; stick.classList.remove('run'); let_go('ShiftLeft'); steer(false); } };
   stick.addEventListener('touchstart',lean,{passive:true}); stick.addEventListener('touchmove',lean,{passive:true}); for(const k of ['touchend','touchcancel'])stick.addEventListener(k,stop,{passive:true});
-  addEventListener('blur',()=>{ for(const k of [...down])let_go(k); });
+  // Away to another app, a call, the phone turned over: no thumb is on it now, and nobody will say so.
+  const drop=()=>{ sid=null; v=[0,0]; far=false; stick.classList.remove('run'); for(const k of [...down])let_go(k); unhit(0); unhit(2); }; addEventListener('blur',drop); addEventListener('pagehide',drop); document.addEventListener('visibilitychange',()=>document.hidden&&drop());
 
   // A finger drawn over the view is a mouse moved, to whatever is stroked or smoothed.
   let last=null; canvas.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; last=[t.identifier,t.clientX,t.clientY]; },{passive:true});

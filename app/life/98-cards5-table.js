@@ -38,6 +38,8 @@
   // ---- one card, on the table
   // Shrunk once, properly, to about the size it will be seen at: the page's own shrinking is rough.
   const paint=(cv,img,w=172)=>{ const px=Math.min(Knell.CW,Math.max(110,Math.ceil(w*scale*(window.devicePixelRatio||1)))); cv.width=px; cv.height=Math.round(px*Knell.CH/Knell.CW); const g=cv.getContext('2d'); g.imageSmoothingQuality='high'; g.drawImage(img,0,0,cv.width,cv.height); };
+  // Safari loses what is drawn on a card as it goes from the hand to the table, until it is drawn on again.
+  const inkAgain=e=>{ for(const cv of e?.querySelectorAll('canvas')||[]){ const g=cv.getContext('2d'); g.globalCompositeOperation='copy'; g.drawImage(cv,0,0); g.globalCompositeOperation='source-over'; } };
   function make(id,o={}){ const e=el('<div class="kn-card"><div class="kn-flip"><div class="kn-face f"><canvas></canvas><i class="kn-sheen"></i></div><div class="kn-face b"><canvas></canvas></div></div><b class="kn-now"></b></div>'); const c=e.querySelectorAll('canvas'); paint(c[1],Knell.back(),o.w); if(id)dress(e,id,o); return e; }
   function dress(e,id,o={}){ if(e.dataset.id===id)return; e.dataset.id=id; paint(e.querySelector('.f canvas'),Knell.card(id,o),o.w); e.classList.toggle('foil',!!o.foil); e.classList.toggle('cursed',!!o.cursed); }
   const TERMS=[[/\bburn/i,'Burned cards leave the table for the ground, now.'],[/ground/i,'The ground is where spent cards go. When a deck runs out, its ground is shuffled into it.'],[/secret|face down/i,'A secret is a card laid face down. It pulls one hand of rope and does nothing it says until the bell.'],[/\bgrub/i,'A grub is a small beetle that weighs 1 and pulls nothing.'],[/\bwait/i,'To wait is to lay nothing. It pulls one hand.'],[/sworn|swear/i,'To swear is to say your side is the heavier. The hour is worth one candle more, if they take it.'],[/more rope|let out/i,'Letting out rope makes the hour longer.']];
@@ -104,7 +106,7 @@
   const nm=(s,u)=>D[s.all[u]].name.replace(/^The /,'the '), does=(p,a,b)=>p?T.name+' '+b:'You '+a;
   // ---- showing what happened
   async function show(k,x,s){ const e=x.u!==undefined?T.els.get(x.u):null, p=x.p;
-    if(k==='lay'){ if(p===1&&e)e._from=1; render(s); noise('slide'); if(p===1){ if(x.down){ note(T.name+' lays a secret.'); speak('secret',.5); } else { note(T.name+' lays '+nm(s,x.u)+'.'); speak('heavy',D[s.all[x.u]].w>=5?.6:.08); T.lookTo=T.now+1; } } else note(x.down?'You lay '+nm(s,x.u)+' as a secret.':'You lay '+nm(s,x.u)+'.','me'); await pause(330); noise('clack'); T.els.get(x.u)?.classList.add('thud'); await pause(p===1&&!x.down?620:160); return; }
+    if(k==='lay'){ if(p===1&&e)e._from=1; render(s); noise('slide'); if(p===1){ if(x.down){ note(T.name+' lays a secret.'); speak('secret',.5); } else { note(T.name+' lays '+nm(s,x.u)+'.'); speak('heavy',D[s.all[x.u]].w>=5?.6:.08); T.lookTo=T.now+1; } } else note(x.down?'You lay '+nm(s,x.u)+' as a secret.':'You lay '+nm(s,x.u)+'.','me'); await pause(330); noise('clack'); inkAgain(T.els.get(x.u)); T.els.get(x.u)?.classList.add('thud'); await pause(p===1&&!x.down?620:160); return; }
     if(k==='does'){ const c=T.els.get(x.u); if(c){ c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('pulse'); } await pause(p===1?300:120); return; }
     if(k==='gain'){ render(s); if(e){ float(e._x,e._y-40,(x.n>0?'+':'−')+Math.abs(x.n),x.n>0?'good':'bad'); } noise('pop'); await pause(T.q[0]&&T.q[0][0]==='gain'?120:280); return; }
     if(k==='grub'){ render(s); noise('pop'); await pause(150); return; }
