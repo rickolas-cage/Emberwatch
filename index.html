@@ -83729,7 +83729,7 @@ function loop(){ requestAnimationFrame(loop);
   const cold=!started&&(!lampsCold.called||lampsCold()); lampsCold.called=true;   // never on the first pass: the last layers are still to come
   if(cold)FRAME_COST.render=0; else if(!webglContextLost)renderFrame();
   if(!cityTurn)syncResidentBatch();
-  if(!started&&!cold&&firstDrawn()){ started=true; LOAD_T.ready=performance.now(); reportLoadTime(); try{ localStorage.setItem('emberwatch.burn',Math.round(LOAD_T.ready)); }catch{} L.style.opacity='0'; setTimeout(()=>{ if(!L.classList.contains('title'))L.remove(); },800); }   // the title screen keeps it a while longer
+  if(!started&&!cold&&firstDrawn()){ started=true; LOAD_T.ready=performance.now(); reportLoadTime(); try{ localStorage.setItem('emberwatch.burn',Math.round(LOAD_T.ready)); }catch{} if(!L.classList.contains('title')){ L.style.opacity='0'; setTimeout(()=>L.remove(),800); } }   // the title screen is the same sheet: put up before this, it must not be faded out
 }
 function loadTimes(){
   const s=k=>LOAD_T[k]===undefined?null:Math.round(LOAD_T[k]);
