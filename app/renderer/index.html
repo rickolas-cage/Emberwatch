@@ -49,7 +49,12 @@
   #puffHead{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:11px 12px;cursor:grab;background:linear-gradient(90deg,rgba(24,56,85,.98),rgba(18,30,58,.98));border-bottom:1px solid rgba(120,200,255,.19);font-size:13px;font-weight:700;letter-spacing:1px;color:#d6edff}
   #puffHead .sp{flex:1}
   #puffHead a,#puffHead button{color:#d8eeff;text-decoration:none;background:rgba(5,12,21,.28);border:1px solid rgba(145,212,255,.36);border-radius:8px;padding:3px 8px;font-size:13px;cursor:pointer}
-  #puffBody{padding:14px;display:flex;flex-direction:column;gap:11px}
+  #puffTop{position:sticky;top:0;z-index:2}
+  #puffBar{padding:9px 14px;border-bottom:1px solid rgba(172,143,96,.24);background:rgba(14,13,14,.97)}
+  #puffNote2{margin-top:5px;padding:0;text-align:center;opacity:1}#puffNote2:empty{display:none}#puffNote2 b{color:#f0e6d0}
+  #puffNote2[data-tone=warn]{color:#e6c9a4}#puffNote2[data-tone=warn] b{color:#f0b27a}
+  #puffCount{margin-top:5px;font-size:13px;color:#a99f8c;text-align:center}
+  #puffBody{padding:14px;display:flex;flex-direction:column;gap:11px}#puffPanel [hidden]{display:none!important}
   .pst{display:flex;align-items:center;justify-content:center;gap:7px;min-height:19px;font-size:13px;font-weight:700;letter-spacing:.55px;color:#bedfff;text-align:center;text-transform:none}
   .pst:before{content:'';width:7px;height:7px;border-radius:50%;background:#7c8898;box-shadow:0 0 0 3px rgba(124,136,152,.11)}
   #puffPanel.online .pst:before{background:#7ff7bf;box-shadow:0 0 0 3px rgba(127,247,191,.12),0 0 11px rgba(127,247,191,.82);animation:puffOnline 1.8s ease-in-out infinite}
@@ -77,6 +82,10 @@
   #btChooser{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(4,6,11,.72)}
   #btChooser.open{display:flex}
   .btc-box{width:min(360px,calc(100vw - 32px));max-height:calc(var(--vh,1vh)*70);display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid rgba(130,206,255,.34);border-radius:14px;background:linear-gradient(155deg,rgba(15,18,31,.98),rgba(9,7,15,.99));box-shadow:0 22px 60px rgba(0,0,0,.66)}
+  #puffPanel[data-link=connecting] .pst:before,#puffPanel[data-link=reconnecting] .pst:before{background:#e0a45a;box-shadow:0 0 0 3px rgba(224,164,90,.14);animation:puffWait 1.1s ease-in-out infinite alternate}
+  #puffPanel[data-link=failed] .pst:before{background:#c8623f;box-shadow:0 0 0 3px rgba(200,98,63,.16)}
+  @keyframes puffWait{to{opacity:.35}}
+  @media(prefers-reduced-motion:reduce){#puffPanel .pst:before{animation:none!important}}
   .btc-head{font-size:13px;font-weight:700;letter-spacing:.6px;color:#e7f6ff}
   .btc-list{overflow-y:auto;display:flex;flex-direction:column;gap:6px;min-height:58px}
   .btc-item{cursor:pointer;text-align:left;border:1px solid rgba(125,199,255,.3);background:rgba(30,48,70,.35);color:#e7f6ff;border-radius:9px;padding:9px 10px;font-size:13px}
@@ -235,12 +244,19 @@
   </div>
 </div>
 <div id="puffPanel" role="dialog" aria-modal="true" aria-label="Puffco controls" aria-hidden="true">
-<div id="puffHead"><span>◈ Puffco — r195 Feet on the ground</span><span class="sp"></span><button id="puffClose" aria-label="Close Puffco controls">✕</button></div>
+<div id="puffTop"><div id="puffHead"><span>◈ Puffco — r195 Feet on the ground</span><span class="sp"></span><button id="puffClose" aria-label="Close Puffco controls">✕</button></div>
+  <div id="puffBar">
+    <div id="puffStatus" class="pst" role="status" aria-live="polite">not connected</div>
+    <div id="puffNote2" class="pnote" role="status" aria-live="polite"></div>
+    <div id="puffCount" hidden></div>
+  </div></div>
   <div id="puffBody">
-    <div id="puffStatus" class="pst">disconnected</div>
+    <button class="pbtn primary" id="puffReconnect" hidden>Reconnect</button>
     <button class="pbtn primary" id="puffConnect">🔗 Connect device</button>
-    <label class="pnote"><input type="checkbox" id="puffAllDevices"> show every nearby Bluetooth device (if your Peak is not listed)</label>
+    <button class="pbtn" id="puffCancel" hidden>Cancel</button>
+    <label class="pnote" id="puffAllRow"><input type="checkbox" id="puffAllDevices"> show every nearby Bluetooth device (if your Puffco is not listed)</label>
     <div id="puffLive" style="display:none;flex-direction:column;gap:11px">
+      <div class="prow pcontrols"><button class="pbtn heat" id="pHeat">Heat</button><button class="pbtn" id="pIdle">Stop heat</button><button class="pbtn" id="pSleep">Sleep</button></div>
       <div class="puff-metrics">
         <div class="pstat"><span>Battery charge</span><b id="pBatt">—</b></div>
         <div class="pstat"><span>Profile target</span><b id="pTemp">—</b></div>
@@ -252,24 +268,23 @@
         <div class="pstat"><span>Last response</span><b id="pLink">—</b></div>
       </div>
       <div class="puff-section">Heat profile</div>
-      <div class="prow"><input id="pTarget" type="number" min="302" max="599" step="1" value="475"><span class="pu">°F</span><button class="pbtn" id="pSet" style="flex:none">Set</button></div>
+      <div class="prow"><input id="pTarget" type="number" min="302" max="599" step="1" value="475" aria-label="Temperature in degrees Fahrenheit"><span class="pu">°F</span><button class="pbtn" id="pSet" style="flex:none">Set</button></div>
       <div class="puff-section">Session duration</div>
-      <div class="prow"><input id="pSessionTarget" type="number" min="15" max="120" step="1" value="40"><span class="pu">sec</span><button class="pbtn" id="pSessionSet" style="flex:none">Save</button></div>
-      <div class="pnote">15–120 seconds · applied to the next heat cycle and confirmed from the Peak.</div>
+      <div class="prow"><input id="pSessionTarget" type="number" min="15" max="120" step="1" value="40" aria-label="Session duration in seconds"><span class="pu">sec</span><button class="pbtn" id="pSessionSet" style="flex:none">Save</button></div>
+      <div class="pnote">15–120 seconds · used from the next heat on.</div>
       <div class="puff-section">Profile light</div>
       <div class="pcolor-row"><input id="pColor" type="color" value="#9d7bff" aria-label="Solid profile light color"><input id="pColorHex" type="text" value="#9D7BFF" maxlength="7" spellcheck="false" aria-label="Profile light hex color"><button class="pbtn" id="pColorSet" style="flex:none">Save</button></div>
-      <div class="pnote">Solid RGB · the saved light color also becomes your spell color.</div>
-      <div class="puff-section">Peak Pro profiles</div>
+      <div class="pnote" id="pLightNote">One solid color. Your spells take it too.</div>
+      <div class="puff-section">Quick profiles</div>
       <div class="ppreset-grid" aria-label="Quick heat profiles">
         <button class="ppreset" data-profile-f="490" data-profile-slot="0"><span>Flavor</span><b>490°F</b></button>
         <button class="ppreset" data-profile-f="510" data-profile-slot="1"><span>Balanced</span><b>510°F</b></button>
         <button class="ppreset" data-profile-f="530" data-profile-slot="2"><span>Strong</span><b>530°F</b></button>
         <button class="ppreset" data-profile-f="545" data-profile-slot="3"><span>Peak</span><b>545°F</b></button>
       </div>
-      <div class="prow pcontrols"><button class="pbtn heat" id="pHeat">Heat</button><button class="pbtn" id="pIdle">Stop heat</button><button class="pbtn" id="pSleep">Sleep</button></div>
       <div class="puff-section">Live boost</div>
       <div class="prow"><button class="pbtn heat" id="pLiveBoost">⤴ Boost current cycle</button></div>
-      <div class="pnote">The Peak’s real Boost command, sent to the running cycle. Only available while a cycle is active.</div>
+      <div class="pnote">The device’s own Boost, for the heat that is running now.</div>
       <div class="puff-section">Next-cycle adjustments</div>
       <div class="prow"><button class="pbtn" id="pBoostTime">+15 sec</button><button class="pbtn" id="pBoostTemp">+15°F</button></div>
       <div class="pnote">Saves a +15-second duration or +15°F target for the selected profile. These change the next cycle, not the running one.</div>
@@ -278,7 +293,7 @@
     <div class="prow" style="margin-top:2px"><button class="pbtn" id="pCopyDiag">📋 Copy status</button></div>
     <textarea id="pDiagText" readonly spellcheck="false" aria-label="Connection status report" style="display:none;width:100%;min-height:150px;margin-top:8px;box-sizing:border-box;border:1px solid rgba(145,212,255,.36);border-radius:8px;background:rgba(5,12,21,.8);color:#d8eeff;font:11px ui-monospace,Consolas,monospace;padding:8px;resize:vertical"></textarea>
     <details id="puffAdv"><summary>connection details</summary>
-      <div class="pnote">No UUID is needed. Emberwatch checks the known Peak Pro control services automatically after you select your device.</div>
+      <div class="pnote">Nothing to set up here. Pick your device and Emberwatch finds its controls by itself.</div>
       <div class="prow" style="margin-top:8px"><button class="pbtn" id="pWarmupReset">Reset warm-up learning</button></div>
     </details>
     <details><summary>Dr. Dabber Switch 2</summary>
@@ -331,14 +346,14 @@
       <div id="probeStatus" class="pnote"></div>
       <textarea id="probeOut" readonly spellcheck="false" aria-label="Device probe report"></textarea>
     </details>
-    <div id="puffNote2" class="pnote"></div>
   </div>
 </div>
 
 <div id="btChooser" role="dialog" aria-modal="true" aria-label="Select a Bluetooth device" aria-hidden="true">
   <div class="btc-box">
     <div class="btc-head">Select a Bluetooth device</div>
-    <div id="btcList" class="btc-list"><div class="btc-empty">scanning…</div></div>
+    <div id="btcEmpty" class="btc-empty" role="status" aria-live="polite"></div>
+    <div id="btcList" class="btc-list"></div>
     <div class="prow"><button class="pbtn" id="btcCancel">Cancel</button></div>
   </div>
 </div>
@@ -82013,22 +82028,112 @@ const PUFF=(function(){
   const $=id=>document.getElementById(id);
   const stat=$('puffStatus'), note=$('puffNote2'), live=$('puffLive');
   const STATES={0:'starting',1:'version',2:'battery',3:'off',4:'sleep',5:'idle',6:'selecting temperature',7:'preheating',8:'heating',9:'cooldown',10:'version',11:'battery',12:'factory test',13:'pairing'};
-  let poll=null,selectedProfile=null,refreshInFlight=false,missedPolls=0,lastState=null,deviceBusy=false,lastTelemetryAt=0,inactiveReads=0,sessionRecordedForCycle=false,heatStartedInGame=false,heatRequestedAt=0,heatStrainId=null,pendingSmokeSession=null,deviceActionEpoch=0,backgroundTelemetryGeneration=0,connectedName='';
-  function setStat(t){ stat.textContent=t; }
-  function setNote(t){ note.textContent=t||''; }
-  function renderLink(now=Date.now()){const link=$('pLink');if(!PUFF.connected){link.textContent='offline';return;}if(deviceBusy){link.textContent='applying…';return;}if(!lastTelemetryAt){link.textContent='awaiting reply';return;}const age=Math.max(0,Math.round((now-lastTelemetryAt)/1000));link.textContent=age<5?'live · '+age+'s ago':'quiet · '+age+'s ago';}
-  // The probe talks to its own device on its own connection, so a Peak action
-  // in flight must not disable it — that is exactly when you want to look.
-  const writableControls=()=>[...puffPanel.querySelectorAll('.pbtn,.ppreset')].filter(button=>button.id!=='pDisc'&&!/^probe/.test(button.id));
-  // (r176) When an action ends, the status line goes back to the connection.
-  // Until r176 it kept the action's label ("saving temperature…") until the
-  // next connect, which read as stuck although the note said the save worked.
-  const connectedLine=()=>'connected ✓ · '+(PUFF.protocol||'?')+(PUFF.readOnly?' · reading only':'')+' · '+connectedName;
-  function setDeviceBusy(active,label=''){deviceBusy=active;writableControls().forEach(button=>button.disabled=active);syncCycleControls();renderLink();if(active&&label)setStat(label);else if(!active&&connectedName&&PUFF.connected)setStat(connectedLine());}
-  const ACTION_CANCELLED=Symbol('Peak Pro action cancelled');
-  async function deviceAction(label,work){if(deviceBusy)return ACTION_CANCELLED;const epoch=++deviceActionEpoch;backgroundTelemetryGeneration++;if(poll){clearTimeout(poll);poll=null;}setDeviceBusy(true,label);try{return await work(()=>epoch===deviceActionEpoch);}catch(error){if(epoch!==deviceActionEpoch)return ACTION_CANCELLED;throw error;}finally{if(epoch===deviceActionEpoch){setDeviceBusy(false);if(PUFF.connected){await refresh();scheduleRefresh(300);}}}}
-  if(!window.isSecureContext) setNote('⚠ Opened from a file. Web Bluetooth needs http://localhost — ask me for the one-click launcher.');
-  else if(!navigator.bluetooth) setNote('⚠ This browser has no Web Bluetooth. Use desktop Chrome or Edge.');
+  let poll=null,selectedProfile=null,refreshInFlight=false,missedPolls=0,lastState=null,linkEpoch=0,deviceBusy=false,busyLabel='',lastTelemetryAt=0,inactiveReads=0,sessionRecordedForCycle=false,heatStartedInGame=false,heatRequestedAt=0,heatStrainId=null,pendingSmokeSession=null,deviceActionEpoch=0,backgroundTelemetryGeneration=0,connectedName='';
+  // Where the panel stands: offline, connecting, connected, reconnecting or
+  // failed. Everything it shows follows from this and deviceBusy, so a label
+  // can never be left behind by something that ended another way.
+  let link='offline',stage='',lastStage='none',attempt=0,attemptAt=0,retry=null,knownModel='',lastCode='',lastErrorText='',codeRun=0,claimed=null;
+  // A heat on its way out, whether one was asked for with no clear answer,
+  // whether this cycle was ever seen running, and when Stop was last pressed.
+  let heatInFlight=false,heatUnsure=false,heatSeen=false,stopAgain=false,stopPressedAt=0,cycleStartKnown=true,freshLink=false,droppedHeating=false;
+  const RETRY_WAITS=[1,2,4,8,15,30,30], PRESS_LIMIT_MS=2000;
+
+  // ---- What the player is told ----
+  function modelName(){ const model=PUFF.model; if(model&&model!=='Puffco')knownModel=model; return knownModel||'Puffco'; }
+  const isProxy=()=>modelName()==='Proxy';
+  const theDevice=()=>modelName()==='Puffco'?'your Puffco':'the '+modelName();
+  const cap=text=>text.charAt(0).toUpperCase()+text.slice(1);
+  const coded=(code,message=code)=>Object.assign(new Error(message),{code});
+  // An error whose own words are already meant for the player.
+  const tell=(message,next='')=>Object.assign(new Error(next?message+' '+next:message),{code:'say',title:message,next});
+  // By error code: what happened, what to do next, and what to do instead when
+  // the same thing happens twice in a row. The technical text goes only into
+  // the copied report.
+  const SAY={
+    'unsupported':()=>['This browser cannot reach Bluetooth devices.','Open Emberwatch in Chrome or Edge on your PC.'],
+    'insecure':()=>['The browser blocks Bluetooth on a page opened this way.','Open the online version of Emberwatch, or its desktop app.'],
+    'bluetooth-off':()=>['Bluetooth is off on this PC.','Turn it on in Windows Settings, then press Try again.'],
+    'blocked':()=>['The browser is not letting this page use Bluetooth.','Click the icon beside the web address, allow Bluetooth, then press Try again.'],
+    'cancelled':()=>['No device chosen.','Not in the list? Hold its button until the light flashes blue, then try again.'],
+    'unreachable':it=>['Could not reach '+it+'.','Wake it, keep it close, and press Try again.','Close the Puffco app on your phone, then press Try again.'],
+    'pairing-refused':it=>['Pairing did not go through.','Press Try again, and choose Pair when Windows asks.','In Windows Settings, under Bluetooth, remove '+it+'. Then press Choose a device.'],
+    'pairing-busy':(it,run)=>run>1?['Windows is stuck on an earlier pairing.','Restart the PC, then connect again.']:['Windows is still busy with an earlier pairing.','Wait ten seconds, then press Try again.'],
+    'pairing-timeout':()=>['Pairing was not finished in time.','Press Try again, and look for a Windows message that asks to pair.'],
+    'silent':it=>[cap(it)+' is there but does not answer.','Hold its button until the light flashes blue, then press Try again.','In Windows Settings, under Bluetooth, remove '+it+'. Then press Choose a device.'],
+    'unlock-refused':it=>[cap(it)+' did not let Emberwatch in.','Turn it off and on, then press Try again.','Press Copy status and send the report.'],
+    'not-supported-device':()=>['That does not look like a Puffco Emberwatch can use.','Press Choose a device and pick your Puffco.','If it is your Puffco, hold its button until the light flashes blue, then choose it again.'],
+    'dropped':it=>['The connection to '+it+' dropped.','Keep it close and awake, then press Try again.'],
+    'timeout':it=>[cap(it)+' took too long to answer.','Keep it close, then try again.'],
+    'gatt-busy':()=>['Bluetooth was busy.','Wait a moment, then try again.'],
+    'rejected':it=>[cap(it)+' refused that.','Check that it is on and has a chamber fitted, then try again.'],
+    'range':()=>['That is outside what the device allows.','Use 302 to 599°F and 15 to 120 seconds.'],
+    'unconfirmed':it=>['No answer came back, so it may or may not have started.','Look at '+it+'. If it is heating and should not be, use its own button.'],
+    'not-sent':()=>['That took too long, so nothing was sent.','Press it again.'],
+    'not-connected':()=>['No Puffco is connected.','Connect one in the Puffco panel first.'],
+    'format-unknown':it=>['Emberwatch is still reading '+it+'.','Wait a few seconds, then try again.'],
+    'other-tab':it=>[cap(it)+' is in use in another Emberwatch tab.','Close that tab, then press Try again.'],
+    'gave-up':it=>['Could not get '+it+' back.','Wake it, keep it close, and press Try again.'],
+    'stop-failed':it=>['Stop may not have reached '+it+'.','Press Stop heat again, or use its own button.'],
+    'still-heating':it=>[cap(it)+' is still heating.','Press Stop heat again, or use its own button.']
+  };
+  const OTHERWISE=it=>['That did not work.','Check '+it+', then try again.','Press Copy status and send the report.'];
+  function words(error,run=1){ if(error?.code==='say')return [error.title,error.next]; const [title,next,again]=(SAY[error?.code]||OTHERWISE)(theDevice(),run),step=run>1&&again?again:next;
+    // With no device remembered, one button does for both, and it says Try again.
+    return [title,PUFF.canReconnect?step:step.replace('Choose a device','Try again')]; }
+  function setNote(title,next='',tone=''){
+    note.replaceChildren(); note.dataset.tone=tone; if(!title)return;
+    if(next){ const head=document.createElement('b'); head.textContent=title; note.append(head,' '+next); } else note.textContent=title;
+  }
+  // An action that failed while the connection itself stands.
+  function report(error){ if(!error||error.code==='superseded')return; if(error.code!=='say'){lastCode=error.code||'unknown';lastErrorText=String(error.message||error);} setNote(...words(error),'warn'); }
+
+  // ---- Drawing the state ----
+  const STAGES={choosing:['pick your Puffco in the list',''],connecting:['connecting…','Keep it awake and close.'],retrying:['still trying…','Wake it with its button and keep it close.'],pairing:['pairing…','If Windows asks to pair, choose Pair.'],unlocking:['almost there…',''],reading:['reading its settings…','']};
+  function statusLine(){
+    if(link==='connected')return deviceBusy&&busyLabel?busyLabel:'connected · '+(connectedName&&connectedName!==modelName()?modelName()+' · '+connectedName:modelName())+(PUFF.readOnly?' · reading only':'');
+    if(link==='connecting')return (STAGES[stage]||STAGES.connecting)[0];
+    if(link==='reconnecting')return retry?.trying?'reconnecting…':'connection lost';
+    return 'not connected';
+  }
+  function setStat(){ const line=statusLine(); if(stat.textContent!==line)stat.textContent=line; }
+  function setCount(text){ const holder=$('puffCount'); holder.textContent=text; holder.hidden=!text; }
+  function show(id,visible,text){ const element=$(id); element.hidden=!visible; if(text&&element.textContent!==text)element.textContent=text; return visible; }
+  function renderPanel(){
+    const had=document.activeElement, again=!!PUFF.canReconnect, resting=link==='offline'||link==='failed';
+    puffPanel.dataset.link=link; puffPanel.classList.toggle('online',link==='connected');
+    const waiting=link==='reconnecting'&&!retry?.trying, offerAgain=(resting&&again)||waiting;
+    show('puffReconnect',offerAgain,waiting?'Reconnect now':link==='failed'?'Try again':'Reconnect'+(connectedName?' to '+connectedName:''));
+    show('puffConnect',resting,again?'Choose a device':link==='failed'?'Try again':'🔗 Connect device');
+    $('puffConnect').classList.toggle('primary',!offerAgain);
+    show('puffCancel',link==='connecting'||link==='reconnecting',link==='reconnecting'?'Stop trying':'Cancel');
+    $('puffAllRow').hidden=!resting; live.style.display=link==='connected'?'flex':'none';
+    if(link!=='reconnecting')setCount('');
+    setStat(); syncControls(); renderLink();
+    // A button that has just gone away would drop a keyboard player back into
+    // the page. Heat is never where the focus lands.
+    if(had&&had!==document.body&&puffPanel.contains(had)&&(had.closest('[hidden]')||(live.contains(had)&&link!=='connected')))
+      (['puffReconnect','puffConnect','puffCancel'].map($).find(button=>!button.hidden)||$('puffClose')).focus();
+  }
+  function setLink(next){ link=next; renderPanel(); }
+  function renderLink(now=Date.now()){const holder=$('pLink');if(link!=='connected'){holder.textContent='offline';return;}if(deviceBusy){holder.textContent='applying…';return;}if(!lastTelemetryAt){holder.textContent='awaiting reply';return;}const age=Math.max(0,Math.round((now-lastTelemetryAt)/1000));holder.textContent=age<5?'live · '+age+'s ago':'quiet · '+age+'s ago';}
+  let busyFocus=null;
+  function setDeviceBusy(active,label=''){
+    if(active&&!deviceBusy)busyFocus=puffPanel.contains(document.activeElement)?document.activeElement:null;
+    deviceBusy=active;busyLabel=active?label:'';setStat();syncControls();renderLink();
+    // The pressed button was switched off meanwhile, which loses the focus. Give
+    // it back, or to Stop heat when that button now has to stay off.
+    if(!active&&busyFocus){const back=busyFocus;busyFocus=null;if(link==='connected'&&(document.activeElement===document.body||document.activeElement===back))(back.disabled?$('pIdle'):back).focus();}
+  }
+  const ACTION_CANCELLED=Symbol('Puffco action cancelled');
+  async function deviceAction(label,work){
+    if(deviceBusy||link!=='connected')return ACTION_CANCELLED;
+    const epoch=++deviceActionEpoch;backgroundTelemetryGeneration++;if(poll){clearTimeout(poll);poll=null;}setDeviceBusy(true,label);
+    try{return await work(()=>epoch===deviceActionEpoch);}
+    // A heat with no clear answer is told whatever else happened since.
+    catch(error){if(epoch!==deviceActionEpoch&&error?.code!=='unconfirmed')return ACTION_CANCELLED;throw error;}
+    finally{if(epoch===deviceActionEpoch){setDeviceBusy(false);if(link==='connected'){await refresh();scheduleRefresh(300);}}}
+  }
+  const act=(label,work)=>deviceAction(label,work).catch(report);
   const WARMUP_KEY_PREFIX='emberwatch.peak-pro.warmups.v3.',LEGACY_WARMUP_PREFIX='emberwatch.peak-pro.warmups.v2.',READY_MARGIN_C=.5;
   // Warm-up history is keyed per hardware platform, not per device. A Web
   // Bluetooth device id is origin-scoped and can change when pairing
@@ -82064,23 +82169,32 @@ const PUFF=(function(){
   const safely=async work=>{ try{return await work();}catch(error){lastReadError=error;return null;} };
   const activeHeat=state=>state===7||state===8;
   const heatCycleDetected=()=>activeHeat(lastState)||lastState===9||heatStartedInGame;
-  const nextCycleControls=()=>[$('pTarget'),$('pSet'),$('pSessionTarget'),$('pSessionSet'),$('pColor'),$('pColorHex'),$('pColorSet'),$('pBoostTime'),$('pBoostTemp'),...document.querySelectorAll('[data-profile-f]')].filter(Boolean);
-  // (r175) A read-only device (PUFF.readOnly) keeps every control that writes
-  // switched off; Disconnect, Copy status and the warm-up reset stay usable.
-  // (r176) On a Proxy only the profile light stays off: its light is stored
-  // in a different CBOR layout from the Peak Pro's (integer keys).
-  function syncCycleControls(){const locked=heatCycleDetected();nextCycleControls().forEach(button=>button.disabled=deviceBusy||locked);const boost=$('pLiveBoost');if(boost)boost.disabled=deviceBusy||!locked;if(PUFF.readOnly)[...nextCycleControls(),boost,$('pHeat'),$('pIdle'),$('pSleep')].forEach(control=>{if(control)control.disabled=true;});if(PUFF.protocol==='Lorax'&&PUFF.numberFormat==='integer')[$('pColor'),$('pColorHex'),$('pColorSet')].forEach(control=>{if(control)control.disabled=true;});}
-  function assertNextCycleSettingsAvailable(){if(heatCycleDetected())throw new Error('Finish or stop the current heat cycle before changing next-cycle settings.');}
-  function renderBattery(now=Date.now()){const holder=$('pBatt');if(!PUFF.connected){holder.textContent='—';return;}if(!lastBatterySample){holder.textContent=batteryError?'unavailable':'checking…';return;}const age=Math.max(0,Math.round((now-lastBatteryAt)/1000)),parts=[Math.round(lastBatterySample.percent)+'%'];if(age>=8)parts.push(age+'s ago');holder.textContent=parts.join(' · ');}
+  // Every control, from the state alone. Stop heat is only ever off when there
+  // is no connection to send it over, and Disconnect, Copy status and the
+  // warm-up reset never wait for anything. The Switch 2 and the probe have
+  // connections of their own and are left alone.
+  function syncControls(){
+    const on=link==='connected',lorax=PUFF.protocol==='Lorax',write=on&&!deviceBusy&&!PUFF.readOnly,next=write&&!heatCycleDetected();
+    const set=(enabled,...ids)=>ids.forEach(id=>{$(id).disabled=!enabled;});
+    set(on,'pIdle','pDisc');
+    set(next,'pHeat','pTarget','pSet','pBoostTemp');
+    set(next&&lorax,'pSessionTarget','pSessionSet','pBoostTime');
+    // A Proxy keeps its light in a layout Emberwatch does not write.
+    set(next&&lorax&&!isProxy(),'pColor','pColorHex','pColorSet');
+    set(write,'pSleep'); set(write&&lorax&&(activeHeat(lastState)||heatStartedInGame),'pLiveBoost');
+    document.querySelectorAll('[data-profile-f]').forEach(button=>{button.disabled=!next;});
+  }
+  function assertNextCycleSettingsAvailable(){if(heatCycleDetected())throw tell('A heat is running.','Change this when it has finished.');}
+  function renderBattery(now=Date.now()){const holder=$('pBatt');if(link!=='connected'){holder.textContent='—';return;}if(!lastBatterySample){holder.textContent=batteryError?'unavailable':'checking…';return;}const age=Math.max(0,Math.round((now-lastBatteryAt)/1000)),parts=[Math.round(lastBatterySample.percent)+'%'];if(age>=8)parts.push(age+'s ago');holder.textContent=parts.join(' · ');}
   async function refreshBattery(now=Date.now()){
-    if(!PUFF.connected||deviceBusy)return;const sampledDevice=PUFF.device,generation=backgroundTelemetryGeneration,interval=(!puffPanel.classList.contains('open')||document.visibilityState!=='visible')?30000:12000,isFresh=()=>PUFF.connected&&PUFF.device===sampledDevice&&!deviceBusy&&generation===backgroundTelemetryGeneration;if(!sampledDevice||now-lastBatteryAttemptAt<interval)return;lastBatteryAttemptAt=now;
-    try{const sample=await PUFF.battery(isFresh);if(!isFresh())return;if(!sample||!Number.isFinite(sample.percent))throw new Error('Peak Pro did not report a usable battery percentage.');lastBatterySample=sample;lastBatteryAt=Date.now();batteryError='';
+    if(!PUFF.connected||link!=='connected'||deviceBusy)return;const sampledDevice=PUFF.device,generation=backgroundTelemetryGeneration,interval=(!puffPanel.classList.contains('open')||document.visibilityState!=='visible')?30000:12000,isFresh=()=>PUFF.connected&&PUFF.device===sampledDevice&&!deviceBusy&&generation===backgroundTelemetryGeneration;if(!sampledDevice||now-lastBatteryAttemptAt<interval)return;lastBatteryAttemptAt=now;
+    try{const sample=await PUFF.battery(isFresh);if(!isFresh())return;if(!sample||!Number.isFinite(sample.percent))throw new Error('no usable battery percentage');lastBatterySample=sample;lastBatteryAt=Date.now();batteryError='';
     }catch(error){if(isFresh())batteryError=String(error?.message||error||'battery read failed');}
     if(PUFF.device===sampledDevice&&generation===backgroundTelemetryGeneration)renderBattery(Date.now());
   }
   function scheduleRefresh(delay=0){
     if(poll)clearTimeout(poll);
-    poll=setTimeout(async()=>{ poll=null;if(deviceBusy){if(PUFF.connected)scheduleRefresh(450);return;}await refresh();if(PUFF.connected){const base=activeHeat(lastState)?2200:6500,backoff=missedPolls?Math.min(18000,base*(2**Math.min(missedPolls,2))):base,quiet=!puffPanel.classList.contains('open')||document.visibilityState!=='visible';
+    poll=setTimeout(async()=>{ poll=null;if(link!=='connected')return;if(!PUFF.connected){linkLost('not connected at a check');return;}if(deviceBusy){scheduleRefresh(450);return;}await refresh();if(link==='connected'&&!poll){const base=activeHeat(lastState)||heatStartedInGame?2200:6500,backoff=missedPolls?Math.min(18000,base*(2**Math.min(missedPolls,2))):base,quiet=!puffPanel.classList.contains('open')||document.visibilityState!=='visible';
       // While a warm-up is actually being timed, ignore the quiet backoff. The
       // 10s idle floor was applied even mid-warm-up, so a ~20s heat could be
       // caught up to 10s late and the "learned" seconds were badly wrong —
@@ -82127,87 +82241,121 @@ const PUFF=(function(){
   function renderRgb(info){ const holder=$('pRgb'); holder.replaceChildren(); if(!info){ holder.textContent='unavailable'; return; } const dots=document.createElement('span'); dots.className='rgb-palette'; info.palette.forEach(rgb=>{ const dot=document.createElement('i'),hex=hexForRgb(rgb); dot.className='rgb-dot'; dot.style.background=hex; dots.append(dot); }); const colors=[...new Set(info.palette.map(colorWord))]; holder.append(dots,document.createTextNode((info.mode?info.mode+' · ':'')+colors.join(' · '))); if(info.palette[0])syncColorInputs(info.palette[0]); }
   function heatStatus(target,current,state){ if(state===8)return ' · ready'; if(!Number.isFinite(target)||!Number.isFinite(current))return ''; if(current>=target-READY_MARGIN_C)return ' · ready'; return activeHeat(state)?' · warming':''; }
   function syncQuickProfiles(fahrenheit){ document.querySelectorAll('[data-profile-f]').forEach(button=>{ const matchesSlot=selectedProfile!==null&&Number(button.dataset.profileSlot)===selectedProfile; const matchesTemp=selectedProfile===null&&Number(button.dataset.profileF)===fahrenheit; button.classList.toggle('active',matchesSlot||matchesTemp); }); }
+  const presetName=button=>button.querySelector('span').textContent;
+  function showTarget(celsius){ const confirmed=Math.round(toFahrenheit(celsius)); $('pTarget').value=confirmed; syncQuickProfiles(confirmed); setSpellToneFromFahrenheit(confirmed); profileRgbDirty=true; return confirmed; }
   async function setTargetFahrenheit(fahrenheit){
     assertNextCycleSettingsAvailable();
-    if(!Number.isFinite(fahrenheit)||fahrenheit<FAHRENHEIT_MIN||fahrenheit>FAHRENHEIT_MAX) throw new Error('Choose a target from 302°F to 599°F.');
-    const saved=await PUFF.setTemp(toCelsius(fahrenheit)); selectedProfile=await PUFF.activeProfile(); const confirmed=Math.round(toFahrenheit(saved)); $('pTarget').value=confirmed; syncQuickProfiles(confirmed); setSpellToneFromFahrenheit(confirmed); profileRgbDirty=true; setNote('profile saved at '+confirmed+'°F ✓'); await refresh();
+    if(!Number.isFinite(fahrenheit)||fahrenheit<FAHRENHEIT_MIN||fahrenheit>FAHRENHEIT_MAX) throw tell('Choose a temperature from 302 to 599°F.');
+    const saved=await PUFF.setTemp(toCelsius(fahrenheit)); selectedProfile=await PUFF.activeProfile(); setNote('Temperature saved: '+showTarget(saved)+'°F.');
   }
   async function applyQuickProfile(button){
     assertNextCycleSettingsAvailable();
-    const fahrenheit=Number(button.dataset.profileF),slot=Number(button.dataset.profileSlot),label=button.querySelector('span').textContent;
-    const saved=await PUFF.activateProfile(slot,toCelsius(fahrenheit)); selectedProfile=slot; const confirmed=Math.round(toFahrenheit(saved)); $('pTarget').value=confirmed; syncQuickProfiles(confirmed); setSpellToneFromFahrenheit(confirmed); profileRgbDirty=true; setNote(label+' profile saved, verified, and selected at '+confirmed+'°F ✓'); await refresh();
+    const fahrenheit=Number(button.dataset.profileF),slot=Number(button.dataset.profileSlot),saved=await PUFF.activateProfile(slot,toCelsius(fahrenheit)); selectedProfile=slot; setNote(presetName(button)+' selected at '+showTarget(saved)+'°F.');
   }
+  function showSeconds(saved){ const confirmed=smokeSessionSeconds(saved);if(pendingSmokeSession?.live){pendingSmokeSession.seconds=confirmed;sessionRamble.setDuration(confirmed);} return $('pSessionTarget').value=Math.round(saved); }
   async function setSessionSeconds(seconds){
     assertNextCycleSettingsAvailable();
-    if(!Number.isFinite(seconds)||seconds<15||seconds>120)throw new Error('Choose a session duration from 15 to 120 seconds.');
-    const saved=await PUFF.setSessionTime(seconds),confirmed=smokeSessionSeconds(saved);if(pendingSmokeSession?.live){pendingSmokeSession.seconds=confirmed;sessionRamble.setDuration(confirmed);} $('pSessionTarget').value=Math.round(saved); setNote('session duration applied at '+Math.round(saved)+' seconds ✓'); await refresh();
+    if(!Number.isFinite(seconds)||seconds<15||seconds>120)throw tell('Choose a duration from 15 to 120 seconds.');
+    const saved=await PUFF.setSessionTime(seconds); setNote('Duration saved: '+showSeconds(saved)+' seconds.');
   }
   async function boostSessionTime(){
     assertNextCycleSettingsAvailable();
-    const current=await PUFF.sessionTime();
-    if(!Number.isFinite(current))throw new Error('Peak Pro did not report a session duration.');
-    const next=Math.min(120,Math.round(current)+15);
-    if(next<=Math.round(current))throw new Error('Session duration is already at the 120-second device limit.');
-    const saved=await PUFF.setSessionTime(next),confirmed=smokeSessionSeconds(saved);if(pendingSmokeSession?.live){pendingSmokeSession.seconds=confirmed;sessionRamble.setDuration(confirmed);} $('pSessionTarget').value=Math.round(saved); setNote('session duration raised to '+Math.round(saved)+' seconds ✓'); await refresh();
+    const current=await PUFF.sessionTime(); if(!Number.isFinite(current))throw coded('timeout','no session duration reported');
+    const next=Math.min(120,Math.round(current)+15); if(next<=Math.round(current))throw tell('The duration is already at the 120-second limit.');
+    await setSessionSeconds(next);
   }
   async function boostTemperature(){
     assertNextCycleSettingsAvailable();
-    const current=await PUFF.temp();
-    if(!Number.isFinite(current))throw new Error('Peak Pro did not report a target temperature.');
-    const next=Math.min(FAHRENHEIT_MAX,Math.round(toFahrenheit(current))+15);
-    if(next<=Math.round(toFahrenheit(current)))throw new Error('Target is already at the 599°F device limit.');
-    const saved=await PUFF.setTemp(toCelsius(next)); selectedProfile=await PUFF.activeProfile(); const confirmed=Math.round(toFahrenheit(saved));
-    $('pTarget').value=confirmed; syncQuickProfiles(confirmed); setSpellToneFromFahrenheit(confirmed); profileRgbDirty=true;
-    setNote('target raised to '+confirmed+'°F ✓'); await refresh();
+    const current=await PUFF.temp(); if(!Number.isFinite(current))throw coded('timeout','no target temperature reported');
+    const now=Math.round(toFahrenheit(current)),next=Math.min(FAHRENHEIT_MAX,now+15); if(next<=now)throw tell('The temperature is already at the 599°F limit.');
+    await setTargetFahrenheit(next);
   }
   async function setProfileColor(){
     assertNextCycleSettingsAvailable();
-    const rgb=rgbForHex($('pColorHex').value)||rgbForHex($('pColor').value); if(!rgb)throw new Error('Choose a six-digit RGB color.');
-    const saved=await PUFF.setProfileRgb(rgb); renderRgb(saved); setSpellPaletteFromPeak(saved.palette); profileRgbDirty=false; lastRgbAt=Date.now(); syncColorInputs(rgb); setNote('solid profile light saved · spells now follow it ✓');
+    const rgb=rgbForHex($('pColorHex').value)||rgbForHex($('pColor').value); if(!rgb)throw tell('Choose a six-digit color, such as #9D7BFF.');
+    const saved=await PUFF.setProfileRgb(rgb); renderRgb(saved); setSpellPaletteFromPeak(saved.palette); profileRgbDirty=false; lastRgbAt=Date.now(); syncColorInputs(rgb); setNote('Light saved. Your spells follow it now.');
   }
-  function clearCycleTracking(){pendingSmokeSession=null;heatStrainId=null;heatRequestedAt=0;sessionRamble.stop();}
-  async function startHeatCycle({smoke=null}={}){
-    if(!PUFF.connected)throw new Error('Connect your Peak Pro before starting a session.');
-    const liveState=await PUFF.state();lastState=liveState;$('pState').textContent=STATES[Math.round(liveState)]||('#'+Math.round(liveState));
-    if(activeHeat(liveState)||liveState===9||heatStartedInGame)throw new Error('The Peak already has a heat cycle in progress.');
+  function clearCycleTracking(){pendingSmokeSession=null;heatStrainId=null;heatRequestedAt=0;heatSeen=false;heatUnsure=false;sessionRamble.stop();}
+  function endCycle(){warmupAttempt=null;cycleStartedAt=null;cycleStartKnown=true;sessionRecordedForCycle=false;heatStartedInGame=false;clearCycleTracking();}
+  // When the player really pressed. The page can be too busy to handle a click
+  // for seconds, so the event's own time counts, not the time it was handled.
+  function pressTime(event){ const now=performance.now(),at=event?.timeStamp; return Number.isFinite(at)&&at>0&&at<=now?at:now; }
+  const pressIsStale=pressedAt=>performance.now()-pressedAt>PRESS_LIMIT_MS;
+  async function readState(){ const state=await PUFF.state();lastState=state;$('pState').textContent=STATES[Math.round(state)]||('#'+Math.round(state));return state; }
+  async function startHeatCycle({smoke=null,pressedAt=performance.now(),isCurrent=()=>true}={}){
+    if(!PUFF.connected)throw coded('not-connected');
+    const still=()=>{if(!isCurrent())throw coded('superseded');};
+    const mustBeIdle=state=>{if(activeHeat(state)||state===9||heatStartedInGame)throw tell('A heat is already running.');};
+    mustBeIdle(await readState());still();
     let target,start;
     if(smoke){
-      if(PUFF.protocol!=='Lorax')throw new Error('Custom smoke sessions require a Lorax Peak Pro.');
-      const strain=strainJournal.records.find(record=>record.id===smoke.strainId);if(!strain)throw new Error('That strain is no longer in your journal.');
+      if(PUFF.protocol!=='Lorax')throw tell('This older Puffco cannot take strain sessions.','Use Heat instead.');
+      const strain=strainJournal.records.find(record=>record.id===smoke.strainId);if(!strain)throw tell('That strain is no longer in your journal.');
       const targetF=smokeSessionTemp(smoke.targetF),seconds=smokeSessionSeconds(smoke.seconds);
-      await setTargetFahrenheit(targetF);await setSessionSeconds(seconds);
-      target=await PUFF.temp();start=await PUFF.heaterTemp();
+      // Only what differs is saved, so a second press starts at once.
+      const reading=await PUFF.temp();still();if(Math.round(toFahrenheit(reading))!==targetF){await setTargetFahrenheit(targetF);still();}
+      const duration=await PUFF.sessionTime();still();if(Math.round(duration)!==seconds){await setSessionSeconds(seconds);still();}
       smoke={strainId:strain.id,strainName:strain.name,targetF,seconds,npcKey:smoke.npcKey||null};
-    }else{target=await PUFF.temp();start=PUFF.protocol==='Lorax'?await PUFF.heaterTemp():null;}
-    const stateBeforeHeat=await PUFF.state();lastState=stateBeforeHeat;$('pState').textContent=STATES[Math.round(stateBeforeHeat)]||('#'+Math.round(stateBeforeHeat));if(activeHeat(stateBeforeHeat)||stateBeforeHeat===9)throw new Error('The Peak changed into an active cycle before this session could begin. Nothing new was started.');
-    await PUFF.mode('heat');
-    const requestedAt=Date.now();inactiveReads=0;cycleStartedAt=null;sessionRecordedForCycle=false;heatStartedInGame=true;heatRequestedAt=requestedAt;warmupAttempt=Number.isFinite(target)&&Number.isFinite(start)&&start<target-READY_MARGIN_C?{startedAt:requestedAt,target,start}:null;
-    if(smoke){heatStrainId=smoke.strainId;pendingSmokeSession={...smoke,requestedAt,live:false};const hasCompanion=sessionRamble.arm(pendingSmokeSession);setNote(smoke.strainName+' saved at '+smoke.targetF+'°F · '+smoke.seconds+' sec. Waiting for the Peak to reach temperature…');if(!hasCompanion)showGameToast(smoke.strainName+' is warming. Stand near a resident next time for a shared ember.');}
-    else setNote(warmupAttempt?'heat cycle started · timing this warm-up ✓':'heat cycle started ✓');
+    }
+    target=await PUFF.temp();still();start=PUFF.protocol==='Lorax'?await safely(()=>PUFF.heaterTemp()):null;still();
+    if(smoke){mustBeIdle(await readState());still();}
+    // A heat belongs to the press that asked for it. Too late, it is not sent.
+    if(pressIsStale(pressedAt))throw smoke?tell(smoke.strainName+' is saved on '+theDevice()+'.','Press the button again to start it.'):coded('not-sent');
+    let unsure=null;heatInFlight=true;stopAgain=false;stopPressedAt=0;
+    try{await PUFF.mode('heat',{press:true,pressedAt});}
+    catch(error){if(error?.code!=='unconfirmed')throw error;unsure=error;}
+    finally{
+      heatInFlight=false;
+      // Stop was pressed while this heat was on its way, and may have overtaken it.
+      if(stopAgain){stopAgain=false;if(PUFF.connected)PUFF.stop().catch(()=>report(coded('stop-failed')));}
+    }
+    if(!isCurrent()){if(unsure)throw unsure;return;}
+    const requestedAt=Date.now();inactiveReads=0;cycleStartedAt=null;cycleStartKnown=true;sessionRecordedForCycle=false;heatStartedInGame=true;heatSeen=false;heatUnsure=!!unsure;heatRequestedAt=requestedAt;warmupAttempt=!unsure&&Number.isFinite(target)&&Number.isFinite(start)&&start<target-READY_MARGIN_C?{startedAt:requestedAt,target,start}:null;
+    if(smoke){heatStrainId=smoke.strainId;pendingSmokeSession={...smoke,requestedAt,live:false};const hasCompanion=sessionRamble.arm(pendingSmokeSession);if(!unsure){setNote(smoke.strainName+' is warming: '+smoke.targetF+'°F for '+smoke.seconds+' seconds.');if(!hasCompanion)showGameToast(smoke.strainName+' is warming. Stand near a resident next time for a shared ember.');}}
+    else if(!unsure)setNote(warmupAttempt?'Heating. Timing this warm-up.':'Heating.');
+    if(unsure)throw unsure;
     if(typeof cast==='function')cast();
   }
+  // Goes ahead of whatever else is running, and takes that action's place, so a
+  // session still being prepared does not go on to heat.
+  async function stopHeat(){
+    if(link!=='connected'){report(coded('not-connected'));return;}
+    const epoch=++deviceActionEpoch;backgroundTelemetryGeneration++;stopAgain=heatInFlight;if(poll){clearTimeout(poll);poll=null;}setDeviceBusy(true,'stopping heat…');
+    try{await PUFF.stop();if(epoch!==deviceActionEpoch)return;endCycle();stopPressedAt=Date.now();setNote('Heat stopped.');}
+    catch(error){if(epoch===deviceActionEpoch){report(error);setNote(...words(coded('stop-failed')),'warn');}}
+    finally{if(epoch===deviceActionEpoch){setDeviceBusy(false);if(link==='connected'){await refresh();scheduleRefresh(300);}}}
+  }
   async function refresh(){
-    if(refreshInFlight||!PUFF.connected||deviceBusy)return;refreshInFlight=true;
+    if(refreshInFlight||!PUFF.connected||link!=='connected'||deviceBusy)return;refreshInFlight=true;
+    // Set aside when the player starts something, and dropped when the
+    // connection these readings came over is gone.
+    const epoch=linkEpoch,aside=()=>epoch!==linkEpoch||deviceBusy;
     try{
-      lastReadError='';const now=Date.now(),state=await safely(()=>PUFF.state());
-      if(state==null){missedPolls++;renderLink(now);if(missedPolls===2)setNote('connection is quiet — manual actions stay available, and Emberwatch is backing off its checks.');return;}
+      lastReadError='';const now=Date.now(),state=await safely(()=>PUFF.state());if(epoch!==linkEpoch)return;
+      if(state==null){missedPolls++;renderLink(now);if(missedPolls===2)setNote(cap(theDevice())+' has gone quiet.','Keep it close. Emberwatch keeps checking.','warn');return;}
+      if(missedPolls>=2&&/gone quiet/.test(note.textContent))setNote('');
       const priorState=lastState,sincePrevPoll=lastTelemetryAt?now-lastTelemetryAt:Infinity;
-      lastState=state;const stateName=STATES[Math.round(state)]||('#'+Math.round(state));$('pState').textContent=stateName;syncCycleControls();
-      if(activeHeat(state))inactiveReads=0;
+      lastState=state;const stateName=STATES[Math.round(state)]||('#'+Math.round(state));$('pState').textContent=stateName;syncControls();
+      if(freshLink){freshLink=false;if(activeHeat(state))setNote(cap(theDevice())+' is heating. Emberwatch has picked it up.');else if(droppedHeating)setNote('Connected again. The heat has ended.');droppedHeating=false;}
+      if(stopPressedAt&&now-stopPressedAt>3000){stopPressedAt=0;if(activeHeat(state))report(coded('still-heating'));}
+      if(activeHeat(state)){inactiveReads=0;heatSeen=true;if(heatUnsure){heatUnsure=false;setNote('It is heating.');}}
       else{
         const waitingForHeat=heatStartedInGame&&heatRequestedAt&&now-heatRequestedAt<12000;
         if(waitingForHeat)inactiveReads=0;
-        else{inactiveReads++;if(inactiveReads>=2||state===3||state===4||state===9){const stalled=!!pendingSmokeSession&&!pendingSmokeSession.live;cycleStartedAt=null;sessionRecordedForCycle=false;heatStartedInGame=false;if(state===3||state===4||state===9||(state===5&&(!warmupAttempt||now-warmupAttempt.startedAt>8000)))warmupAttempt=null;clearCycleTracking();if(stalled)setNote('Peak stayed idle after the heat request. Nothing was logged.');}}
+        else{inactiveReads++;if(inactiveReads>=2||state===3||state===4||state===9){const stalled=heatStartedInGame&&!heatSeen,logged=sessionRecordedForCycle;cycleStartedAt=null;sessionRecordedForCycle=false;heatStartedInGame=false;if(state===3||state===4||state===9||(state===5&&(!warmupAttempt||now-warmupAttempt.startedAt>8000)))warmupAttempt=null;clearCycleTracking();if(stalled&&!logged)setNote('It did not start heating.','Check '+theDevice()+', then press Heat again.','warn');}}
       }
-      syncCycleControls();if(deviceBusy)return;
-      const target=await safely(()=>PUFF.temp());
+      syncControls();if(aside())return;
+      const target=await safely(()=>PUFF.temp());if(epoch!==linkEpoch)return;
       if(target==null){missedPolls++;renderLink(now);return;}
       const celsius=Math.round(target),fahrenheit=Math.round(toFahrenheit(target));$('pTemp').textContent=fahrenheit+'°F · '+celsius+'°C';if(document.activeElement!==$('pTarget'))$('pTarget').value=fahrenheit;setSpellToneFromFahrenheit(fahrenheit);syncQuickProfiles(fahrenheit);
       const lorax=PUFF.protocol==='Lorax';
       if(lorax){
-        if(deviceBusy)return;const session=await safely(()=>PUFF.sessionTime());
+        if(aside())return;let session=await safely(()=>PUFF.sessionTime());if(epoch!==linkEpoch)return;
+        // A reading the device refuses is missing, not a sign of a bad connection.
+        if(session==null&&lastReadError?.code==='rejected')session=NaN;
         if(session==null){missedPolls++;renderLink(now);return;}
-        if(deviceBusy)return;const heater=await safely(()=>PUFF.heaterTemp());
+        if(aside())return;let heater=await safely(()=>PUFF.heaterTemp());if(epoch!==linkEpoch)return;
+        if(heater==null&&lastReadError?.code==='rejected')heater=NaN;
         if(heater==null){missedPolls++;renderLink(now);return;}
         // Readiness is the Peak's own business, not ours to infer from a
         // thermometer. State 7 is HEAT_CYCLE_PREHEAT and state 8 is
@@ -82233,67 +82381,188 @@ const PUFF=(function(){
           // the lowest-expected-error guess we can honestly make.
           if(sincePrevPoll<=WARMUP_OBSERVE_WINDOW_MS)warmupAttempt={startedAt:now-sincePrevPoll/2,target,start:heater,observed:true};
         }
-        if(fullyHeated&&activeHeat(state)){if(justReady)cycleStartedAt=now;const recorded=recordWarmup(now);if(recorded!=null)setNote('ready in '+formatSeconds(recorded)+' · saved to this Peak’s warm-up history ✓');if(heatStartedInGame&&!sessionRecordedForCycle){recordStrainSession(heatStrainId);sessionRecordedForCycle=true;}if(justReady&&pendingSmokeSession){pendingSmokeSession.live=true;sessionRamble.onPeakReady();setNote(pendingSmokeSession.strainName+' is ready · '+pendingSmokeSession.seconds+' second session underway ✓');}}
+        if(fullyHeated&&activeHeat(state)){if(justReady){cycleStartedAt=now;cycleStartKnown=priorState!=null;}const recorded=recordWarmup(now);if(recorded!=null)setNote('Ready in '+formatSeconds(recorded)+'. Saved to the warm-up times.');if(heatStartedInGame&&!sessionRecordedForCycle){recordStrainSession(heatStrainId);sessionRecordedForCycle=true;}if(justReady&&pendingSmokeSession){pendingSmokeSession.live=true;sessionRamble.onPeakReady();setNote(pendingSmokeSession.strainName+' is ready. '+pendingSmokeSession.seconds+' seconds.');}}
         updateWarmupDisplay(target,heater,state,now);
-        if(session>0){const observedSeconds=smokeSessionSeconds(session);if(pendingSmokeSession?.live&&pendingSmokeSession.seconds!==observedSeconds){pendingSmokeSession.seconds=observedSeconds;sessionRamble.setDuration(observedSeconds);}let label=formatSeconds(session);if(cycleStartedAt&&activeHeat(state)){const left=Math.max(0,session-(now-cycleStartedAt)/1000);label+=' · detected · ~'+formatSeconds(left)+' left';}else if(activeHeat(state))label+=' · starts when hot';$('pSession').textContent=label;if(document.activeElement!==$('pSessionTarget'))$('pSessionTarget').value=Math.round(session);}else $('pSession').textContent='—';
+        if(session>0){const observedSeconds=smokeSessionSeconds(session);if(pendingSmokeSession?.live&&pendingSmokeSession.seconds!==observedSeconds){pendingSmokeSession.seconds=observedSeconds;sessionRamble.setDuration(observedSeconds);}let label=formatSeconds(session);if(cycleStartedAt&&!cycleStartKnown&&activeHeat(state))label+=' · running';else if(cycleStartedAt&&activeHeat(state)){const left=Math.max(0,session-(now-cycleStartedAt)/1000);label+=' · ~'+formatSeconds(left)+' left';}else if(activeHeat(state))label+=' · starts when hot';$('pSession').textContent=label;if(document.activeElement!==$('pSessionTarget'))$('pSessionTarget').value=Math.round(session);}else $('pSession').textContent='—';
         const liveFahrenheit=Math.round(toFahrenheit(heater)),liveCelsius=Math.round(heater),status=heatStatus(target,heater,state);$('pLiveTemp').textContent=Number.isFinite(heater)?liveFahrenheit+'°F · '+liveCelsius+'°C'+status:'not reported';
       }else{$('pSession').textContent='—';$('pLiveTemp').textContent='—';$('pWarmup').textContent='not available';}
       lastTelemetryAt=Date.now();missedPolls=0;renderLink(lastTelemetryAt);
-      if(deviceBusy)return;
-      if(profileRgbDirty||now-lastRgbAt>12000){const rgb=await safely(()=>PUFF.profileRgb()),hasPalette=!!(rgb&&Array.isArray(rgb.palette)&&rgb.palette.length);if(hasPalette){renderRgb(rgb);setSpellPaletteFromPeak(rgb.palette);lastRgbAt=now;}else if(PUFF.protocol!=='Lorax'){renderRgb(null);clearPeakSpellPalette();if(target!=null)setSpellToneFromFahrenheit(Math.round(toFahrenheit(target)));lastRgbAt=now;}else if(!usingPeakRgb){renderRgb(null);}profileRgbDirty=false;}
-    }finally{refreshInFlight=false;renderLink();void refreshBattery(Date.now());}
+      if(aside())return;
+      if(profileRgbDirty||now-lastRgbAt>12000){const rgb=await safely(()=>PUFF.profileRgb());if(epoch!==linkEpoch)return;const hasPalette=!!(rgb&&Array.isArray(rgb.palette)&&rgb.palette.length);if(hasPalette){renderRgb(rgb);setSpellPaletteFromPeak(rgb.palette);lastRgbAt=now;}else if(PUFF.protocol!=='Lorax'){renderRgb(null);clearPeakSpellPalette();if(target!=null)setSpellToneFromFahrenheit(Math.round(toFahrenheit(target)));lastRgbAt=now;}else if(!usingPeakRgb){renderRgb(null);}profileRgbDirty=false;}
+    }finally{if(epoch===linkEpoch){refreshInFlight=false;renderLink();void refreshBattery(Date.now());}}
   }
-  function onDisc(){connectedName='';deviceActionEpoch++;backgroundTelemetryGeneration++;lastReadError='';selectedProfile=null;cycleStartedAt=null;warmupAttempt=null;refreshInFlight=false;missedPolls=0;lastState=null;lastTelemetryAt=0;inactiveReads=0;sessionRecordedForCycle=false;heatStartedInGame=false;clearCycleTracking();lastBatteryAt=0;lastBatteryAttemptAt=0;lastBatterySample=null;batteryError='';$('pBatt').textContent='—';setDeviceBusy(false);clearPeakSpellPalette();puffPanel.classList.remove('online');setStat('disconnected');live.style.display='none';$('puffConnect').style.display='block';if(poll){clearTimeout(poll);poll=null;}renderLink();}
-  $('puffConnect').onclick=()=>deviceAction('requesting device…',async isCurrent=>{
-    setNote('');try{const connected=await PUFF.connect();if(!isCurrent()){PUFF.disconnect();return;}const profile=await PUFF.activeProfile();if(!isCurrent()){PUFF.disconnect();return;}selectedProfile=profile;warmupPlatform=platformId();migrateLegacyWarmups();warmupSamples=loadWarmups();lastWarmupSeconds=null;warmupAttempt=null;puffPanel.classList.add('online');connectedName=connected.name;setStat(connectedLine());if(PUFF.numberFormat==='integer')setNote('Proxy: temperature, profiles, duration, Heat, Stop heat, Sleep and Boost write in its own whole-number format. The profile light stays off for now.');live.style.display='flex';$('puffConnect').style.display='none';const connectedDevice=PUFF.device;connectedDevice?.addEventListener('gattserverdisconnected',()=>{if(PUFF.device===connectedDevice)onDisc();},{once:true});}catch(e){if(!isCurrent())return;onDisc();setStat('⚠ '+e.message);if(/service|GATT|not found|No Services|control service/i.test(e.message))setNote('Put the Peak into Bluetooth pairing mode: wake it, then hold the button about 6 seconds until it flashes blue. Close the Puffco app or any other Bluetooth connection before retrying.');else if(/secure|localhost/i.test(e.message))setNote('Run the game from http://localhost (I can hand you a one-click launcher).');}
+  // Clears what belongs to one connection. The running cycle is kept through a
+  // drop, so that a reconnect can pick it up; anything else ends it.
+  function clearReadings(keepCycle=false){
+    deviceActionEpoch++;backgroundTelemetryGeneration++;linkEpoch++;lastReadError='';selectedProfile=null;warmupAttempt=null;refreshInFlight=false;missedPolls=0;lastState=null;lastTelemetryAt=0;inactiveReads=0;stopPressedAt=0;lastBatteryAt=0;lastBatteryAttemptAt=0;lastBatterySample=null;batteryError='';profileRgbDirty=true;
+    // Whether a heat started just before a drop ever ran cannot be told later.
+    if(keepCycle)heatSeen=true;else endCycle();$('pBatt').textContent='—';clearPeakSpellPalette();if(poll){clearTimeout(poll);poll=null;}setDeviceBusy(false);
+  }
+  // A device answers one tab at a time. Each tab holds a lock named after the
+  // device it uses, so a second tab finds out instead of talking over the first.
+  function claimDevice(){
+    const name=PUFF.device?.name;if(!name||!navigator.locks?.request||claimed?.name===name)return;
+    releaseDevice();const claim=claimed={name,free:null},held=new Promise(resolve=>{claim.free=resolve;});
+    const ask=last=>navigator.locks.request('emberwatch.puffco.'+name,{ifAvailable:true},lock=>{
+      if(lock)return held; if(claimed!==claim)return;
+      // The lock may be this tab's own, still being let go.
+      if(!last){setTimeout(()=>{if(claimed===claim)ask(true);},300);return;}
+      claimed=null;attempt++;PUFF.cancelConnect();if(PUFF.connected)PUFF.disconnect();connectFailed(coded('other-tab','another tab holds '+name));
+    }).catch(()=>{});
+    ask(false);
+  }
+  function releaseDevice(){claimed?.free?.();claimed=null;}
+  function noteStage(){const hint=(STAGES[stage]||[])[1];if(link==='connecting')setNote(hint||'');setStat();}
+  // One attempt: 'choose' opens the browser's own list, 'again' goes back to the
+  // last device without one, 'auto' is the same after a drop.
+  function connectWith(way){
+    const mine=++attempt,onStage=next=>{if(mine!==attempt)return;stage=lastStage=next;if(next!=='choosing')claimDevice();noteStage();};
+    if(way==='choose')knownModel='';
+    stage=lastStage=way==='choose'?'choosing':'connecting';attemptAt=performance.now();
+    // First of all: the browser only opens its list from inside the click.
+    let job;try{job=way==='choose'?PUFF.connect({onStage}):PUFF.reconnect({onStage});}catch(error){job=Promise.reject(error);}
+    if(way==='auto'){retry.trying=true;setCount('');renderPanel();}else{dropRetry();setLink('connecting');noteStage();}
+    return job.then(connected=>{
+      if(mine===attempt)return connectionMade(connected);
+      if(link==='offline'||link==='failed')PUFF.disconnect();
+    },error=>{if(mine!==attempt)return;if(way==='auto')retryFailed(error);else connectFailed(error);});
+  }
+  async function connectionMade(connected){
+    const back=!!retry;dropRetry();lastCode='';lastErrorText='';codeRun=0;connectedName=connected?.name||'';claimDevice();
+    clearReadings(back);warmupPlatform=platformId();migrateLegacyWarmups();warmupSamples=loadWarmups();lastWarmupSeconds=null;freshLink=true;
+    document.querySelector('[data-profile-slot="3"] span').textContent=isProxy()?'Hottest':'Peak';
+    $('pLightNote').textContent=isProxy()?'The Proxy’s light cannot be changed from here yet.':'One solid color. Your spells take it too.';
+    setLink('connected');setNote(back?'Connected again.':isProxy()?'Connected. Heating a Proxy from here is new, so keep an eye on it the first time.':'');
+    // It can drop in the moment between the client's answer and this.
+    if(!PUFF.connected){linkLost('dropped as soon as it connected');return;}
+    const epoch=linkEpoch,profile=await safely(()=>PUFF.activeProfile());if(epoch!==linkEpoch||link!=='connected')return;
+    selectedProfile=profile;if(!deviceBusy){await refresh();if(epoch===linkEpoch&&link==='connected'&&!poll)scheduleRefresh(300);}
+  }
+  function connectFailed(error){
+    const code=error?.code||'unknown';codeRun=code===lastCode?codeRun+1:1;lastCode=code;lastErrorText=String(error?.message||error);
+    dropRetry();releaseDevice();clearReadings();droppedHeating=false;
+    // Closing the list, or cancelling, is a choice and not a fault.
+    const chosen=code==='cancelled'||code==='superseded';setLink(chosen?'offline':'failed');
+    if(code==='superseded')setNote('Stopped connecting.');else setNote(...words(error,codeRun),chosen?'':'warn');
+  }
+  // ---- After a drop ----
+  function dropRetry(){if(retry?.timer)clearTimeout(retry.timer);retry=null;}
+  function linkLost(reason){
+    if(link!=='connected')return;
+    const heating=heatInFlight||heatStartedInGame||activeHeat(lastState);lastCode='dropped';lastErrorText=String(reason?.message||reason||'connection lost');codeRun=1;droppedHeating=heating;
+    clearReadings(heating);
+    if(!PUFF.canReconnect){connectFailed(coded('dropped',lastErrorText));if(heating)carriesOn();return;}
+    retry={tries:0,timer:null,at:0,trying:false,silent:0};waitToRetry();setLink('reconnecting');
+    if(heating)carriesOn();else setNote('The connection dropped.','Keep '+theDevice()+' close and awake.','warn');
+  }
+  function carriesOn(){setNote('The connection dropped during a heat. '+cap(theDevice())+' carries on by itself.','To stop it, use its own button.','warn');}
+  function waitToRetry(){retry.trying=false;retry.at=Date.now()+RETRY_WAITS[retry.tries++]*1000;countDown();}
+  function countDown(){
+    if(!retry||retry.trying)return;const left=Math.ceil((retry.at-Date.now())/1000);if(left<=0){retryNow();return;}
+    setCount('trying again in '+left+' s · '+retry.tries+' of '+RETRY_WAITS.length);retry.timer=setTimeout(countDown,Math.min(1000,Math.max(50,retry.at-Date.now()-(left-1)*1000)));
+  }
+  function retryNow(){if(!retry||retry.trying)return;clearTimeout(retry.timer);retry.timer=null;connectWith('auto');}
+  // Trying again cures a device that is asleep or out of reach. It does not cure
+  // these, and asking to pair over and over only makes the device buzz.
+  const NO_RETRY=new Set(['unsupported','insecure','blocked','pairing-refused','pairing-busy','pairing-timeout','unlock-refused','not-supported-device','other-tab','superseded']);
+  function retryFailed(error){
+    const code=error?.code||'unknown',heating=droppedHeating;lastErrorText=String(error?.message||error);
+    if(code==='silent')retry.silent++;
+    if(NO_RETRY.has(code)||retry.silent>1)connectFailed(error);
+    else if(retry.tries>=RETRY_WAITS.length)connectFailed(coded('gave-up',lastErrorText));
+    else{lastCode=code;waitToRetry();renderPanel();return;}
+    if(heating&&code!=='superseded')note.append(' If it is still heating, only its own button can stop it.');
+  }
+  function giveUp(){
+    const heating=droppedHeating&&link==='reconnecting';attempt++;if(PUFF.connecting)PUFF.cancelConnect();
+    connectFailed(coded('superseded','stopped by the player'));if(heating)setNote('Stopped reconnecting.','If it is still heating, only its own button can stop it.','warn');
+  }
+  function leave(){
+    const heating=activeHeat(lastState)||heatStartedInGame;attempt++;if(PUFF.connecting)PUFF.cancelConnect();PUFF.disconnect();
+    dropRetry();releaseDevice();clearReadings();droppedHeating=false;setLink('offline');return heating;
+  }
+  PUFF.onDrop=reason=>linkLost(reason);
+  $('puffConnect').onclick=()=>{if(link==='offline'||link==='failed')connectWith('choose');};
+  $('puffReconnect').onclick=()=>{if(link==='reconnecting')retryNow();else if(link==='offline'||link==='failed')connectWith('again');};
+  // The focus moves as the buttons change, so a key that is held down must not
+  // go on to press the next one, such as Stop heat after Heat.
+  puffPanel.addEventListener('keydown',event=>{if(event.repeat&&(event.key==='Enter'||event.key===' ')&&event.target.tagName==='BUTTON')event.preventDefault();});
+  // Cancel takes the place of the button just pressed: a double press is not one.
+  $('puffCancel').onclick=()=>{if(link==='connecting'&&performance.now()-attemptAt<500)return;if(link==='connecting'||link==='reconnecting')giveUp();};
+  $('pDisc').onclick=()=>{const heating=leave();if(heating)setNote('Disconnected. '+cap(theDevice())+' carries on with its heat.','To stop it, use its own button.','warn');else setNote('Disconnected.');};
+  // Letting go of the device here is what lets the page connect again after a
+  // reload; otherwise it stays taken by a page that no longer exists.
+  addEventListener('pagehide',()=>{leave();setNote('');});
+  document.addEventListener('emberwatch:puff-pairing',event=>{
+    const asked=event.detail;if(!asked||(link!=='connecting'&&link!=='reconnecting'))return;
+    if(asked.result==='asked')setNote('Windows is asking to pair with '+asked.name+'.','Choose Pair in its window.');
+    else if(asked.result==='confirmed')setNote('Pairing…');
+    else if(asked.reason==='needs a PIN')setNote('This one asks for a PIN.','Pair it in Windows Settings first, then connect here.','warn');
+    else setNote('Pairing did not go through.','','warn');
   });
-  $('pSet').onclick=()=>deviceAction('saving temperature…',()=>setTargetFahrenheit(+$('pTarget').value)).catch(e=>setNote('⚠ '+e.message));
-  $('pSessionSet').onclick=()=>deviceAction('saving duration…',()=>setSessionSeconds(+$('pSessionTarget').value)).catch(e=>setNote('⚠ '+e.message));
+  $('pSet').onclick=()=>act('saving temperature…',()=>setTargetFahrenheit(+$('pTarget').value));
+  $('pSessionSet').onclick=()=>act('saving duration…',()=>setSessionSeconds(+$('pSessionTarget').value));
   $('pColor').addEventListener('input',()=>{$('pColorHex').value=$('pColor').value.toUpperCase();});
   $('pColorHex').addEventListener('change',()=>{const rgb=rgbForHex($('pColorHex').value);if(rgb)syncColorInputs(rgb);});
-  $('pColorSet').onclick=()=>deviceAction('saving profile light…',setProfileColor).catch(e=>setNote('⚠ '+e.message));
-  document.querySelectorAll('[data-profile-f]').forEach(button=>button.onclick=()=>deviceAction('selecting heat profile…',()=>applyQuickProfile(button)).catch(e=>setNote('⚠ '+e.message)));
-  $('pHeat').onclick=()=>deviceAction('starting heat…',()=>startHeatCycle()).catch(e=>setNote('⚠ '+e.message));
-  $('pLiveBoost').onclick=()=>deviceAction('boosting cycle…',async()=>{if(!heatCycleDetected())throw new Error('Boost only applies while a heat cycle is running.');await PUFF.mode('boost');setNote('live boost sent to the running cycle ✓');}).catch(e=>setNote('⚠ '+e.message));
-  $('pBoostTime').onclick=()=>deviceAction('saving +15 seconds…',boostSessionTime).catch(e=>setNote('⚠ '+e.message));
-  $('pBoostTemp').onclick=()=>deviceAction('saving +15°F…',boostTemperature).catch(e=>setNote('⚠ '+e.message));
-  $('pIdle').onclick=()=>deviceAction('stopping heat…',async()=>{await PUFF.mode('idle');warmupAttempt=null;cycleStartedAt=null;sessionRecordedForCycle=false;heatStartedInGame=false;clearCycleTracking();setNote('heat cycle stopped ✓');}).catch(e=>setNote('⚠ '+e.message));
-  $('pSleep').onclick=()=>deviceAction('requesting sleep…',async()=>{await PUFF.mode('sleep');warmupAttempt=null;cycleStartedAt=null;sessionRecordedForCycle=false;heatStartedInGame=false;clearCycleTracking();setNote('sleep mode requested ✓');}).catch(e=>setNote('⚠ '+e.message));
-  $('pDisc').onclick=()=>{PUFF.disconnect();onDisc();setNote('Disconnected. The Peak Pro continues its current cycle independently.');};
-  $('pWarmupReset').onclick=()=>{warmupSamples=[];lastWarmupSeconds=null;warmupAttempt=null;saveWarmups();$('pWarmup').textContent='learning · 0 runs';setNote('Warm-up learning for this Peak was reset.');};
-  $('pCopyDiag').onclick=async()=>{const age=lastTelemetryAt?Math.max(0,Math.round((Date.now()-lastTelemetryAt)/1000))+'s':'never',batteryAge=lastBatteryAt?Math.max(0,Math.round((Date.now()-lastBatteryAt)/1000))+'s':'never',battery=lastBatterySample?Math.round(lastBatterySample.percent)+'% · raw '+lastBatterySample.raw+' · '+lastBatterySample.scale:'unavailable',lastError=lastReadError?String(lastReadError?.message||lastReadError):'none',report=['Emberwatch Peak Pro status','connected: '+PUFF.connected,'protocol: '+(PUFF.protocol||'none'),'numbers: '+(PUFF.numberFormat||'not settled')+(PUFF.readOnly?' · controls off, reading only':''),'heater path: '+(PUFF.heaterPath||'none'),'last response: '+age,'last read error: '+lastError,'state: '+$('pState').textContent,'target: '+$('pTemp').textContent,'reported heater: '+$('pLiveTemp').textContent,'session: '+$('pSession').textContent,'battery: '+battery,'battery age: '+batteryAge,'warm-up samples: '+warmupSamples.length,'profile slot raw: '+PUFF.lastProfileSlotRaw,'ready source: state8='+(lastState===8)+' tempReady=n/a','build: '+(window.EMBER?.diagnostics?.().revision||'unknown'),'last connection:',...(PUFF.connectLog.length?PUFF.connectLog.map(line=>'  '+line):['  none this session'])].join('\n');    // Always put the report on screen as selectable text. It used to only try
-    // the clipboard and then cram the whole thing into a one-line note, so if
-    // the copy silently failed there was nothing to hand over — exactly when
-    // you most need it, right after a connection drops.
-    const box=$('pDiagText'); box.style.display='block'; box.value=report; box.scrollTop=0;
+  $('pColorSet').onclick=()=>act('saving light…',setProfileColor);
+  document.querySelectorAll('[data-profile-f]').forEach(button=>button.onclick=()=>act('selecting '+presetName(button)+'…',()=>applyQuickProfile(button)));
+  $('pHeat').onclick=event=>{const pressedAt=pressTime(event);act('starting heat…',isCurrent=>startHeatCycle({pressedAt,isCurrent}));};
+  $('pLiveBoost').onclick=event=>{const pressedAt=pressTime(event);act('boosting…',async()=>{if(!activeHeat(lastState)&&!heatStartedInGame)throw tell('Boost only works while it is heating.');if(pressIsStale(pressedAt))throw coded('not-sent');await PUFF.mode('boost',{press:true,pressedAt});setNote('Boosted.');});};
+  $('pBoostTime').onclick=()=>act('adding 15 seconds…',boostSessionTime);
+  $('pBoostTemp').onclick=()=>act('adding 15°F…',boostTemperature);
+  $('pIdle').onclick=()=>{void stopHeat();};
+  $('pSleep').onclick=()=>act('going to sleep…',async()=>{await PUFF.mode('sleep');endCycle();setNote(cap(theDevice())+' is going to sleep.');});
+  $('pWarmupReset').onclick=()=>{warmupSamples=[];lastWarmupSeconds=null;warmupAttempt=null;saveWarmups();$('pWarmup').textContent='learning · 0 runs';setNote('Warm-up times forgotten. Emberwatch learns them again as you heat.');};
+  function statusReport(){
+    const seconds=at=>at?Math.max(0,Math.round((Date.now()-at)/1000))+'s':'never',log=PUFF.connectLog||[];
+    return ['Emberwatch Puffco status','link: '+link+(retry?' (try '+retry.tries+' of '+RETRY_WAITS.length+')':''),'connected: '+PUFF.connected,'model: '+(PUFF.model||'unknown')+(knownModel&&knownModel!==PUFF.model?' (last seen: '+knownModel+')':''),'name: '+(connectedName||'none'),'protocol: '+(PUFF.protocol||'none'),'numbers: '+(PUFF.numberFormat||'not settled')+(PUFF.readOnly?' · controls off, reading only':''),'heater path: '+(PUFF.heaterPath||'none'),
+      'last stage: '+lastStage,'last error code: '+(lastCode||'none'),'last error: '+(lastErrorText||'none'),'last response: '+seconds(lastTelemetryAt),'last read error: '+(lastReadError?String(lastReadError?.message||lastReadError):'none'),
+      'state: '+$('pState').textContent,'target: '+$('pTemp').textContent,'reported heater: '+$('pLiveTemp').textContent,'session: '+$('pSession').textContent,'battery: '+(lastBatterySample?Math.round(lastBatterySample.percent)+'% · raw '+lastBatterySample.raw+' · '+lastBatterySample.scale:'unavailable'+(batteryError?' · '+batteryError:'')),'battery age: '+seconds(lastBatteryAt),'warm-up samples: '+warmupSamples.length,'profile slot raw: '+PUFF.lastProfileSlotRaw,
+      'can reconnect: '+!!PUFF.canReconnect,'chooser: '+(globalThis.emberBluetoothChooser||'unknown'),'secure page: '+window.isSecureContext,'browser and system: '+navigator.userAgent,'build: '+(window.EMBER?.diagnostics?.().revision||'unknown'),
+      'last connection:',...(log.length?log.map(line=>'  '+line):['  none this session'])].join('\n');
+  }
+  $('pCopyDiag').onclick=async()=>{const text=statusReport();
+    // Always put the report on screen as selectable text, so there is something
+    // to hand over when the clipboard is blocked.
+    const box=$('pDiagText'); box.style.display='block'; box.value=text; box.scrollTop=0;
     try{ if(!navigator.clipboard?.writeText)throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(report); setNote('Status copied to clipboard — also shown below.');
-    }catch{ box.focus(); box.select(); setNote('Clipboard blocked. The status is selected below — press Ctrl+C.'); }};
+      await navigator.clipboard.writeText(text); setNote('Status copied. It is also shown below.');
+    }catch{ box.focus(); box.select(); setNote('The status is selected below.','Press Ctrl+C to copy it.'); }};
   globalThis.emberwatchPeakSession={
     status:()=>{
-      const peak={connected:PUFF.connected,lorax:PUFF.protocol==='Lorax',busy:deviceBusy,
+      const peak={connected:link==='connected'&&PUFF.connected,lorax:PUFF.protocol==='Lorax',busy:deviceBusy,model:modelName(),
                   active:activeHeat(lastState)||heatStartedInGame};
       if(peak.connected)return peak;
-      // No Peak. If a Switch is listening, it answers instead — the variants
+      // No Puffco. If a Switch is listening, it answers instead — the variants
       // only ever ask "is a device running a cycle", and it is.
       const sw=globalThis.emberwatchSwitchSession&&globalThis.emberwatchSwitchSession.status();
       if(sw&&sw.connected)return {connected:true,lorax:false,busy:false,active:sw.active,device:'switch2'};
       return peak;
     },
-    async beginStrainSession(detail){if(deviceBusy)throw new Error('Peak controls are already applying another action.');try{const result=await deviceAction('preparing '+String(detail?.strainName||'strain')+'…',()=>startHeatCycle({smoke:detail||{}}));if(result===ACTION_CANCELLED)throw new Error('Peak control action was cancelled.');return result;}catch(error){setNote('⚠ '+String(error?.message||error));throw error;}}
+    // Called from inside the click on a strain or a dialogue choice.
+    async beginStrainSession(detail){
+      const pressedAt=pressTime(globalThis.event);
+      try{
+        if(link!=='connected')throw coded('not-connected');if(deviceBusy)throw tell(cap(theDevice())+' is busy with another action.','Try again in a moment.');
+        const result=await deviceAction('preparing '+String(detail?.strainName||'strain')+'…',isCurrent=>startHeatCycle({smoke:detail||{},pressedAt,isCurrent}));
+        if(result===ACTION_CANCELLED)throw tell('That was cancelled.');return result;
+      }catch(error){report(error);throw Object.assign(new Error(words(error).filter(Boolean).join(' ')),{code:error?.code||'unknown'});}
+    }
   };
-  document.addEventListener('emberwatch:puff-panel-open',()=>{if(PUFF.connected)scheduleRefresh(0);});
-  document.addEventListener('visibilitychange',()=>{if(!PUFF.connected)return;if(document.visibilityState==='hidden'){if(poll){clearTimeout(poll);poll=null;}}else scheduleRefresh(0);});
+  // The browser can take a moment to say whether it remembers a device.
+  document.addEventListener('emberwatch:puff-panel-open',()=>{if(link==='connected')scheduleRefresh(0);else{renderPanel();setTimeout(renderPanel,600);}});
+  document.addEventListener('visibilitychange',()=>{if(link!=='connected')return;if(document.visibilityState==='hidden'){if(poll){clearTimeout(poll);poll=null;}}else scheduleRefresh(0);});
+  renderPanel();
+  if(!window.isSecureContext)setNote(...words(coded('insecure')),'warn'); else if(!navigator.bluetooth)setNote(...words(coded('unsupported')),'warn');
 })();
 
 // ---- Electron Bluetooth device chooser -----------------------------------
 // preload.js exposes the bridge and main.js calls preventDefault() on
 // select-bluetooth-device, which suppresses Chromium's own picker and hands the
-// renderer the callback to answer with. Nothing ever answered it, so
-// requestDevice() never settled and Connect hung forever with no error — the
-// exact failure the comment in main.js warns about, and it would have hit any
-// device, Peak Pro included. In a plain browser there is no bridge and the
-// native chooser does this, so the whole block only installs under Electron.
+// renderer the callback to answer with. A request nobody answers never settles,
+// and Connect hangs with no error, so every request made here ends in a choice,
+// a cancel or a timeout. In a plain browser there is no bridge and the native
+// chooser does this, so the whole block only installs under Electron.
 (function(){
   // Recorded either way so the smoke test can tell "a browser, Chromium owns
   // the picker" apart from "Electron, and nobody is answering the callback" —
@@ -82303,39 +82572,64 @@ const PUFF=(function(){
   const mark=v=>{ globalThis.emberBluetoothChooser=v; if(globalThis.EMBER)globalThis.EMBER.bluetoothChooser=v; };
   if(!bridge){ mark('native'); return; }
   mark('installed');
-  const overlay=document.getElementById('btChooser'), list=document.getElementById('btcList');
-  let open=false, dismissedAt=-1e9;
-  function close(){ open=false; overlay.classList.remove('open'); overlay.setAttribute('aria-hidden','true'); list.innerHTML=''; }
-  function dismiss(){ dismissedAt=performance.now(); close(); }
-  function show(){ if(open)return; open=true; overlay.classList.add('open'); overlay.setAttribute('aria-hidden','false'); document.exitPointerLock?.(); }
+  const overlay=document.getElementById('btChooser'), list=document.getElementById('btcList'), empty=document.getElementById('btcEmpty'), cancelBtn=document.getElementById('btcCancel');
+  // Chromium stops looking after a minute, so an empty list stays empty then.
+  const HINT_MS=12000, GIVE_UP_MS=65000;
+  let open=false, answeredAt=-1e9, request=0, active=false, found=0, hintTimer=0, endTimer=0, before=null;
+  function close(){
+    clearTimeout(hintTimer); clearTimeout(endTimer); if(!open)return;
+    open=false; overlay.classList.remove('open'); overlay.setAttribute('aria-hidden','true'); list.replaceChildren(); found=0;
+    if(before&&document.contains(before))before.focus(); before=null;
+  }
+  function answer(id){ answeredAt=performance.now(); active=false; close(); if(id)bridge.select(id); else bridge.cancel(); }
+  function show(){
+    if(open)return; open=true; found=0; before=document.activeElement===document.body?null:document.activeElement;
+    empty.hidden=false; empty.textContent='Looking for devices nearby…'; overlay.classList.add('open'); overlay.setAttribute('aria-hidden','false'); document.exitPointerLock?.(); cancelBtn.focus();
+    hintTimer=setTimeout(()=>{ if(!found)empty.textContent='Nothing yet. Wake the device, then hold its button until the light flashes blue.'; },HINT_MS);
+    endTimer=setTimeout(()=>{ if(!found)answer(''); },GIVE_UP_MS);
+  }
+  // Each request opens the list at once, before the first device is heard, and
+  // closes it however the request ends. A new one tells the shell first, so a
+  // request still waiting is answered instead of being forgotten.
+  const radio=navigator.bluetooth;
+  if(radio?.requestDevice){
+    const ask=radio.requestDevice.bind(radio);
+    radio.requestDevice=options=>{
+      const mine=++request; close(); bridge.begin?.(); active=true; show();
+      const settled=()=>{ if(mine!==request)return; active=false; answeredAt=performance.now(); close(); };
+      let asked; try{ asked=ask(options); }catch(error){ asked=Promise.reject(error); }
+      asked.then(settled,settled); return asked;
+    };
+  }
   bridge.onDevices(devices=>{
-    // A discovery update already in flight when the request was answered would
-    // otherwise re-open the chooser over a promise that has already settled.
-    // Opening one is always a deliberate click, so nothing real can arrive in
-    // the moment after a dismissal.
-    if(performance.now()-dismissedAt<1500)return;
+    // A discovery update already in flight when the request was answered must
+    // not open the chooser again over a request that has settled.
+    if(!active&&performance.now()-answeredAt<1500)return;
     show();
-    // Electron re-fires this as discovery continues and each call carries the
-    // whole list, not a delta, so the list is rebuilt rather than appended to.
-    list.innerHTML='';
-    if(!devices||!devices.length){ const empty=document.createElement('div'); empty.className='btc-empty'; empty.textContent='scanning… make sure the device is awake and advertising'; list.append(empty); return; }
-    for(const entry of devices){
-      const item=document.createElement('button'); item.type='button'; item.className='btc-item';
-      item.textContent=entry.deviceName||'unnamed device';
-      const id=document.createElement('small'); id.textContent=entry.deviceId; item.append(id);
-      item.addEventListener('click',()=>{ dismiss(); bridge.select(entry.deviceId); });
-      list.append(item);
+    // Each update carries the whole list, not a change to it. The buttons are
+    // kept where they can be, so the one with the focus does not vanish.
+    const wanted=new Map((devices||[]).map(entry=>[entry.deviceId,entry.deviceName||'unnamed device'])); found=wanted.size; empty.hidden=!!found;
+    for(const item of [...list.children]){ const name=wanted.get(item.dataset.id); if(name===undefined){ if(item===document.activeElement)cancelBtn.focus(); item.remove(); } else { item.firstChild.data=name; wanted.delete(item.dataset.id); } }
+    for(const [id,name] of wanted){
+      const item=document.createElement('button'); item.type='button'; item.className='btc-item'; item.dataset.id=id; item.append(name);
+      const small=document.createElement('small'); small.textContent=id; item.append(small);
+      item.addEventListener('click',()=>answer(id)); list.append(item);
     }
   });
-  document.getElementById('btcCancel').addEventListener('click',()=>{ dismiss(); bridge.cancel(); });
-  // (r164) Windows' pairing request for the chosen device, as the desktop
-  // shell answered it: into the connect log, and onto the panel while it waits.
-  if(bridge.onPairing)bridge.onPairing(report=>{ try{ PUFF.notePairing(report); }catch{}
-    const note=document.getElementById('puffNote2'); if(!note||!report)return;
-    if(report.result==='asked')note.textContent='Windows is asking to pair with '+report.name+'. Answer Pair in the dialog.';
-    else if(report.result==='refused')note.textContent='Pairing with '+report.name+' was refused: '+(report.reason||'no reason')+'.';
-    else if(report.result==='cancelled')note.textContent='Pairing cancelled. Emberwatch cannot control a Peak that is not paired.'; });
-  addEventListener('keydown',event=>{ if(open&&event.key==='Escape'){ dismiss(); bridge.cancel(); } });
+  cancelBtn.addEventListener('click',()=>answer(''));
+  // What Windows' pairing request came to, as the desktop shell answered it:
+  // into the connect log, and to the panel in its own words.
+  bridge.onPairing?.(report=>{ if(!report)return; try{ PUFF.notePairing(report); }catch{} document.dispatchEvent(new CustomEvent('emberwatch:puff-pairing',{detail:report})); });
+  // Ahead of the game's own keys: Escape closes this list, not the panel below.
+  addEventListener('keydown',event=>{
+    if(!open)return;
+    if(event.key==='Escape'){ event.preventDefault(); event.stopImmediatePropagation(); answer(''); return; }
+    // The Enter that opened the list, still held down, chooses nothing in it.
+    if(event.repeat&&(event.key==='Enter'||event.key===' ')){ event.preventDefault(); return; }
+    if(event.key!=='Tab')return;
+    const stops=[...list.children,cancelBtn],at=stops.indexOf(document.activeElement),next=stops[(at+(event.shiftKey?-1:1)+stops.length)%stops.length];
+    event.preventDefault(); (at<0?stops[0]:next).focus();
+  },true);
 })();
 
 // ---- Dr. Dabber Switch 2 -------------------------------------------------
