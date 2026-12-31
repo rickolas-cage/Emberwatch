@@ -81604,6 +81604,9 @@ const PUFF=(function(){
   let device=null, protocol='', chars={}, loraxChars=null, seq=0, commandQueue=Promise.resolve(),connectionEpoch=0;
   // Kept so a bad slot read can be reported instead of just thrown away.
   let lastProfileSlotRaw='never read';
+  // (r175) How this device stores numbers, and where it reports its heater;
+  // both settled by reads during connect (settleNumbers). '' until known.
+  let numberFormat='', heaterPath='';
   // (r164) Each step of the last connection attempt, with its time, so the
   // status report says where a connection stopped and why, not only that it
   // did. bondError is the bond read's own failure, carried into the error a
@@ -81666,13 +81669,23 @@ const PUFF=(function(){
         const timer=setTimeout(()=>{pending.delete(id);reject(new Error('Peak Pro did not answer the '+label+'. Keep it awake and nearby; if it never answers, hold its button until the light flashes blue and connect again.'));},timeoutMs);
         pending.set(id,{resolve,reject,timer,label});
       });
-      try { const payload=await Promise.race([write(loraxChars.command,packet).then(()=>reply),reply]); if(expected!==null&&payload.length!==expected) throw new Error('Unexpected Peak Pro response.'); return payload; }
+      // The reply can arrive before the browser reports the write finished.
+      // Chrome on Windows refuses a second write while the first is pending
+      // ("GATT operation already in progress"), so the queue is held until the
+      // write has settled too, for up to two seconds after the reply.
+      const sent=write(loraxChars.command,packet),settled=sent.then(()=>{},()=>{});
+      try { const payload=await Promise.race([sent.then(()=>reply),reply]); await Promise.race([settled,delay(2000)]); if(expected!==null&&payload.length!==expected) throw new Error('Unexpected Peak Pro response.'); return payload; }
       catch(e){ const p=pending.get(id); if(p){clearTimeout(p.timer);pending.delete(id);} throw e; }
     };
     const result=commandQueue.then(job,job); commandQueue=result.catch(()=>{}); return result;
   }
   async function loraxRead(path,size,offset=0,isFresh=null){ return loraxCommand(0x10,cat(u16(offset),u16(size),bytes(path)),null,'read '+path,2500,isFresh); }
-  async function loraxWrite(path,value,offset=0){ await loraxCommand(0x11,cat(u16(offset),Uint8Array.of(0),bytes(path),Uint8Array.of(0),value),0); }
+  // (r175) No write went to a device that stores integers: every control
+  // wrote float32, which a Proxy reads as a number in the billions. (r176)
+  // The controls now encode each value in the device's own format
+  // (encodeNumber), so the check is only that the format is known: no write
+  // goes out until this connection has read a non-zero number from the device.
+  async function loraxWrite(path,value,offset=0){ if(!numberFormat)throw new Error('Emberwatch has not yet read how this Puffco stores numbers, so nothing was sent. Wait a moment for a reading and try again.'); await loraxCommand(0x11,cat(u16(offset),Uint8Array.of(0),bytes(path),Uint8Array.of(0),value),0); }
   async function authenticateLorax(){
     let lastError;
     // A single short retry covers the device's post-connect transition without
@@ -81715,7 +81728,7 @@ const PUFF=(function(){
     // Puffco's advertised name varies by model and firmware. Do not filter by
     // name here: show nearby devices and verify the Lorax service after pairing.
     if(device?.gatt?.connected)device.gatt.disconnect();
-    flushPending('Starting a fresh Peak Pro connection.'); protocol=''; chars={}; loraxChars=null;
+    flushPending('Starting a fresh Peak Pro connection.'); protocol=''; chars={}; loraxChars=null; numberFormat=''; heaterPath='';
     // (r161) Only Puffco devices are listed: anything advertising a Puffco
     // service or Puffco's manufacturer id (3075), named Peak or Puffco, or still
     // named by its address, which an unrenamed Peak advertises (puff.social's
@@ -81834,6 +81847,7 @@ const PUFF=(function(){
       // (r172) The firmware's letters, for the status report: AW and later
       // is newer than any firmware puff.social knows. A read, nothing more.
       try{ const fw=await loraxRead('/p/sys/fw/ver',125); if(fw.length)logStep('firmware '+firmwareName(fw[0]+5)); }catch(error){ logStep('firmware not read: '+String(error?.message||error).split('.')[0]); }
+      await settleNumbers();
       return {name:device.name||'unnamed device',protocol};
     } catch(loraxError) {
       if(services.has(LORAX.service)) throw new Error('Lorax control setup failed: '+loraxError.message);
@@ -81853,7 +81867,42 @@ const PUFF=(function(){
     }
   }
   async function legacyRead(off){ const d=await assertChar(chars[off],'legacy').readValue(); return d.byteLength>=4?d.getFloat32(0,true):d.getUint8(0); }
-  async function readFloat(path,isFresh=null){ const d=await loraxRead(path,4,0,isFresh); if(!(d instanceof Uint8Array)||d.byteLength!==4)throw new Error('Peak Pro returned an incomplete '+path+' value.');const value=new DataView(d.buffer,d.byteOffset,d.byteLength).getFloat32(0,true);if(!Number.isFinite(value))throw new Error('Peak Pro returned an invalid '+path+' value.');return value; }
+  // (r175) The Puffco Proxy keeps its numbers as scaled integers where the
+  // Peak Pro keeps float32. Read off the owner's Proxy on 2026-11-11:
+  // temperatures are tenths of a degree C (its four profiles read 2433, 2656,
+  // 2767 and 2850, which are 470, 510, 530 and 545 °F); battery charge is
+  // hundredths of a percent (4189 rising to 4207 on the charger); durations
+  // are 5 ms ticks (/p/app/stat/elap advanced 200 a second, and the profile
+  // durations 8000 and 24000 then read 40 s and 120 s). As float32 those
+  // bytes are tiny denormals, which is why r174 showed 0 °C and 0 %. A float32
+  // that is not zero always has exponent bits and an integer under 2^23 never
+  // does, so the first non-zero value settles the format for the connection.
+  function formatOf(d){ if(!(d instanceof Uint8Array)||d.byteLength!==4)return ''; const n=new DataView(d.buffer,d.byteOffset,4).getUint32(0,true); return !n?'':(n&0x7f800000)?'float':'integer'; }
+  async function readNumber(path,scale,isFresh=null){
+    const d=await loraxRead(path,4,0,isFresh);
+    if(!(d instanceof Uint8Array)||d.byteLength!==4)throw new Error('Peak Pro returned an incomplete '+path+' value.');
+    if(!numberFormat){ const seen=formatOf(d); if(seen){ numberFormat=seen; logStep('numbers: '+(seen==='float'?'float32, as a Peak Pro':'scaled integers, as a Proxy')+' (settled by '+path+')'); } }
+    const view=new DataView(d.buffer,d.byteOffset,4);
+    if(numberFormat==='integer'){ const raw=view.getInt32(0,true); return {value:raw/scale,raw,integer:true}; }
+    const value=view.getFloat32(0,true); if(!Number.isFinite(value))throw new Error('Peak Pro returned an invalid '+path+' value.'); return {value,raw:value,integer:false};
+  }
+  const readValue=async(path,scale,isFresh=null)=>(await readNumber(path,scale,isFresh)).value;
+  // (r176) The inverse, for the controls (readFloat's callers moved to
+  // readValue): float32 for a Peak Pro, the scaled integer for a Proxy.
+  // Writing back a value read with the same scale gives the same bytes, so
+  // saving an unchanged setting changes nothing.
+  function encodeNumber(value,scale){ if(numberFormat!=='integer')return f32(value); const out=new Uint8Array(4); new DataView(out.buffer).setInt32(0,Math.round(value*scale),true); return out; }
+  // (r175) Settles the number format and finds the heater, by reads alone,
+  // right after the unlock. The Peak Pro reports its heater at /p/htr/temp;
+  // the Proxy refuses that path (Lorax code 2) and answers /p/app/htr/temp.
+  async function settleNumbers(){
+    for(const path of ['/p/app/thc/time','/p/bat/soc']){ if(numberFormat)break; try{ await readNumber(path,1); }catch(error){ logStep('number check '+path+': '+String(error?.message||error).split('.')[0]); } }
+    if(!numberFormat)logStep('numbers not settled yet; the controls stay off until a reading settles them');
+    let heater='/p/htr/temp';
+    try{ await loraxRead(heater,4); }
+    catch(error){ if(/\(Lorax code 2\)/.test(String(error?.message||error))){ heater='/p/app/htr/temp'; try{ await loraxRead(heater,4); }catch{ heater=''; } } }
+    heaterPath=heater; logStep('heater: '+(heater||'not reported'));
+  }
   function batteryPercentSample(raw,scale='percent'){const value=Number(raw);if(!Number.isFinite(value)||value<0||value>100.5)throw new Error('Peak Pro returned an unsupported battery state of charge.');return{raw:value,percent:Math.max(0,Math.min(100,value)),scale};}
   async function loraxReadAll(path,max=640){ const chunks=[]; let offset=0; while(offset<max){ const want=Math.min(125,max-offset),part=await loraxRead(path,want,offset); if(!part.length)break; chunks.push(part); offset+=part.length; if(part.length<want)break; } return cat(...chunks); }
   // The active-light profile is CBOR. This focused decoder handles the simple
@@ -81900,11 +81949,11 @@ const PUFF=(function(){
     throw new Error('Peak Pro returned an invalid heat-profile slot.');
   }
   async function writeProfileTemp(profile,celsius){
-    await loraxWrite('/u/app/hc/'+profile+'/temp',f32(celsius));
+    await loraxWrite('/u/app/hc/'+profile+'/temp',encodeNumber(celsius,10));
     // Verify storage before telling the player the profile changed. Earlier
     // revisions only trusted the write acknowledgement, which hid a failed
     // profile update on some Peak firmware.
-    const saved=await readFloat('/u/app/hc/'+profile+'/temp');
+    const saved=await readValue('/u/app/hc/'+profile+'/temp',10);
     if(!Number.isFinite(saved)||Math.abs(saved-celsius)>.75) throw new Error('Peak Pro did not save the requested profile temperature.');
     return saved;
   }
@@ -81913,11 +81962,11 @@ const PUFF=(function(){
     // Writing only the /p (present) value made a duration look accepted but
     // disappear when the Peak resolved the profile for the next cycle.
     const profile=await currentProfile(),profilePath='/u/app/hc/'+profile+'/time';
-    await loraxWrite(profilePath,f32(seconds)); await delay(70);
-    const stored=await readFloat(profilePath);
+    await loraxWrite(profilePath,encodeNumber(seconds,200)); await delay(70);
+    const stored=await readValue(profilePath,200);
     if(!Number.isFinite(stored)||Math.abs(stored-seconds)>.75)throw new Error('Peak Pro did not save the requested profile duration.');
-    await loraxWrite('/p/app/thc/time',f32(seconds)); await delay(120);
-    const saved=await readFloat('/p/app/thc/time');
+    await loraxWrite('/p/app/thc/time',encodeNumber(seconds,200)); await delay(120);
+    const saved=await readValue('/p/app/thc/time',200);
     if(!Number.isFinite(saved)||Math.abs(saved-seconds)>.75)throw new Error('Peak Pro did not apply the requested session duration.');
     return saved;
   }
@@ -81931,26 +81980,31 @@ const PUFF=(function(){
   }
   return {
     connect, get connected(){return !!(device&&device.gatt&&device.gatt.connected);}, get device(){return device;}, get protocol(){return protocol;}, get lastProfileSlotRaw(){return lastProfileSlotRaw;}, get connectLog(){return connectLog.slice();}, notePairing,
-    disconnect(){ const selected=device; protocol='';chars={};loraxChars=null;flushPending('Peak Pro disconnected.'); try{if(selected?.gatt?.connected)selected.gatt.disconnect();}catch{} if(device===selected)device=null; },
+    // (r175) readOnly: a Lorax device whose number format is not yet known
+    // (r175 counted a Proxy too; r176 writes to it). The panel keeps its
+    // controls off meanwhile, and loraxWrite refuses regardless.
+    get numberFormat(){return numberFormat;}, get heaterPath(){return heaterPath;}, get readOnly(){return protocol==='Lorax'&&!numberFormat;},
+    disconnect(){ const selected=device; protocol='';chars={};loraxChars=null;numberFormat='';heaterPath='';flushPending('Peak Pro disconnected.'); try{if(selected?.gatt?.connected)selected.gatt.disconnect();}catch{} if(device===selected)device=null; },
     // Puff Social distinguishes battery state-of-charge (/p/bat/soc) from
     // capacity (/p/bat/cap). Only SOC is a player-facing percentage.
-    async battery(isFresh=null){if(typeof isFresh==='function'&&!isFresh())throw new Error('Background Peak read was superseded.');const raw=protocol==='Lorax'?await readFloat('/p/bat/soc',isFresh):await legacyRead(LEGACY.off.battery);return batteryPercentSample(raw,protocol==='Lorax'?'soc':'legacy percent');},
-    temp:()=>protocol==='Lorax'?readFloat('/p/app/thc/temp'):legacyRead(LEGACY.off.temp),
-    heaterTemp:()=>protocol==='Lorax'?readFloat('/p/htr/temp'):Promise.resolve(null),
-    sessionTime:()=>protocol==='Lorax'?readFloat('/p/app/thc/time'):Promise.resolve(null),
+    // (r175) The scales apply only to a device that stores integers (readNumber).
+    async battery(isFresh=null){if(typeof isFresh==='function'&&!isFresh())throw new Error('Background Peak read was superseded.');if(protocol!=='Lorax')return batteryPercentSample(await legacyRead(LEGACY.off.battery),'legacy percent');const reading=await readNumber('/p/bat/soc',100,isFresh),sample=batteryPercentSample(reading.value,reading.integer?'soc, integer ÷100':'soc');if(reading.integer)sample.raw=reading.raw;return sample;},
+    temp:()=>protocol==='Lorax'?readValue('/p/app/thc/temp',10):legacyRead(LEGACY.off.temp),
+    heaterTemp:()=>protocol!=='Lorax'?Promise.resolve(null):heaterPath?readValue(heaterPath,10):Promise.resolve(NaN),
+    sessionTime:()=>protocol==='Lorax'?readValue('/p/app/thc/time',200):Promise.resolve(null),
     async profileRgb(){ if(protocol!=='Lorax')return null; return profilePalette(await loraxReadAll('/p/app/thc/colr')); },
     state:async()=>{ if(protocol!=='Lorax') return legacyRead(LEGACY.off.state); const d=await loraxRead('/p/app/stat/id',1); return d[0]; },
     activeProfile:()=>protocol==='Lorax'?currentProfile():Promise.resolve(null),
-    async setTemp(c){ if(protocol==='Lorax'){ const profile=await currentProfile(); await writeProfileTemp(profile,c); await delay(90); const effective=await readFloat('/p/app/thc/temp'); if(!Number.isFinite(effective)||Math.abs(effective-c)>.75) throw new Error('Peak Pro saved the profile but did not apply its target temperature.'); return effective; } await write(assertChar(chars[LEGACY.off.tempCmd],'temperature'),f32(c)); return c; },
+    async setTemp(c){ if(protocol==='Lorax'){ const profile=await currentProfile(); await writeProfileTemp(profile,c); await delay(90); const effective=await readValue('/p/app/thc/temp',10); if(!Number.isFinite(effective)||Math.abs(effective-c)>.75) throw new Error('Peak Pro saved the profile but did not apply its target temperature.'); return effective; } await write(assertChar(chars[LEGACY.off.tempCmd],'temperature'),f32(c)); return c; },
     async activateProfile(profile,celsius){
       if(protocol!=='Lorax') return this.setTemp(celsius);
       if(!Number.isInteger(profile)||profile<0||profile>3) throw new Error('This control deck supports Peak Pro profile slots 1–4.');
       await writeProfileTemp(profile,celsius); await loraxWrite('/p/app/hcs',Uint8Array.of(profile)); await delay(90);
       if(await currentProfile()!==profile) throw new Error('Peak Pro did not switch to that heat profile.');
-      const effective=await readFloat('/p/app/thc/temp'); if(!Number.isFinite(effective)||Math.abs(effective-celsius)>.75) throw new Error('Peak Pro switched profiles but did not apply that profile temperature.'); return effective;
+      const effective=await readValue('/p/app/thc/temp',10); if(!Number.isFinite(effective)||Math.abs(effective-celsius)>.75) throw new Error('Peak Pro switched profiles but did not apply that profile temperature.'); return effective;
     },
     async setSessionTime(seconds){ if(protocol!=='Lorax')throw new Error('Session duration control requires a Lorax Peak Pro.'); if(!Number.isFinite(seconds)||seconds<15||seconds>120)throw new Error('Choose a session duration from 15 to 120 seconds.'); return writeSessionTime(seconds); },
-    async setProfileRgb(rgb){ if(protocol!=='Lorax')throw new Error('Profile light control requires a Lorax Peak Pro.'); if(!Array.isArray(rgb)||rgb.length!==3||rgb.some(value=>!Number.isFinite(value)))throw new Error('Choose a valid RGB color.'); return writeProfileColor(await currentProfile(),rgb); },
+    async setProfileRgb(rgb){ if(protocol!=='Lorax')throw new Error('Profile light control requires a Lorax Peak Pro.'); if(numberFormat==='integer')throw new Error('The Proxy keeps its light in a different layout from the Peak Pro, so Emberwatch does not write it yet. Nothing was sent.'); if(!Array.isArray(rgb)||rgb.length!==3||rgb.some(value=>!Number.isFinite(value)))throw new Error('Choose a valid RGB color.'); return writeProfileColor(await currentProfile(),rgb); },
     async mode(name){ if(protocol==='Lorax'){ const command={heat:7,boost:9,idle:8,sleep:1}[name]; if(command===undefined)throw new Error('Unknown Peak Pro mode.'); await loraxWrite('/p/app/mc',Uint8Array.of(command)); } else { const command={heat:7,idle:2,sleep:1}[name]; if(command===undefined)throw new Error('That action requires a Lorax Peak Pro.'); await write(assertChar(chars[LEGACY.off.mode],'mode'),f32(command)); } }
   };
 })();
@@ -81959,14 +82013,18 @@ const PUFF=(function(){
   const $=id=>document.getElementById(id);
   const stat=$('puffStatus'), note=$('puffNote2'), live=$('puffLive');
   const STATES={0:'starting',1:'version',2:'battery',3:'off',4:'sleep',5:'idle',6:'selecting temperature',7:'preheating',8:'heating',9:'cooldown',10:'version',11:'battery',12:'factory test',13:'pairing'};
-  let poll=null,selectedProfile=null,refreshInFlight=false,missedPolls=0,lastState=null,deviceBusy=false,lastTelemetryAt=0,inactiveReads=0,sessionRecordedForCycle=false,heatStartedInGame=false,heatRequestedAt=0,heatStrainId=null,pendingSmokeSession=null,deviceActionEpoch=0,backgroundTelemetryGeneration=0;
+  let poll=null,selectedProfile=null,refreshInFlight=false,missedPolls=0,lastState=null,deviceBusy=false,lastTelemetryAt=0,inactiveReads=0,sessionRecordedForCycle=false,heatStartedInGame=false,heatRequestedAt=0,heatStrainId=null,pendingSmokeSession=null,deviceActionEpoch=0,backgroundTelemetryGeneration=0,connectedName='';
   function setStat(t){ stat.textContent=t; }
   function setNote(t){ note.textContent=t||''; }
   function renderLink(now=Date.now()){const link=$('pLink');if(!PUFF.connected){link.textContent='offline';return;}if(deviceBusy){link.textContent='applying…';return;}if(!lastTelemetryAt){link.textContent='awaiting reply';return;}const age=Math.max(0,Math.round((now-lastTelemetryAt)/1000));link.textContent=age<5?'live · '+age+'s ago':'quiet · '+age+'s ago';}
   // The probe talks to its own device on its own connection, so a Peak action
   // in flight must not disable it — that is exactly when you want to look.
   const writableControls=()=>[...puffPanel.querySelectorAll('.pbtn,.ppreset')].filter(button=>button.id!=='pDisc'&&!/^probe/.test(button.id));
-  function setDeviceBusy(active,label=''){deviceBusy=active;writableControls().forEach(button=>button.disabled=active);syncCycleControls();renderLink();if(active&&label)setStat(label);}
+  // (r176) When an action ends, the status line goes back to the connection.
+  // Until r176 it kept the action's label ("saving temperature…") until the
+  // next connect, which read as stuck although the note said the save worked.
+  const connectedLine=()=>'connected ✓ · '+(PUFF.protocol||'?')+(PUFF.readOnly?' · reading only':'')+' · '+connectedName;
+  function setDeviceBusy(active,label=''){deviceBusy=active;writableControls().forEach(button=>button.disabled=active);syncCycleControls();renderLink();if(active&&label)setStat(label);else if(!active&&connectedName&&PUFF.connected)setStat(connectedLine());}
   const ACTION_CANCELLED=Symbol('Peak Pro action cancelled');
   async function deviceAction(label,work){if(deviceBusy)return ACTION_CANCELLED;const epoch=++deviceActionEpoch;backgroundTelemetryGeneration++;if(poll){clearTimeout(poll);poll=null;}setDeviceBusy(true,label);try{return await work(()=>epoch===deviceActionEpoch);}catch(error){if(epoch!==deviceActionEpoch)return ACTION_CANCELLED;throw error;}finally{if(epoch===deviceActionEpoch){setDeviceBusy(false);if(PUFF.connected){await refresh();scheduleRefresh(300);}}}}
   if(!window.isSecureContext) setNote('⚠ Opened from a file. Web Bluetooth needs http://localhost — ask me for the one-click launcher.');
@@ -81978,7 +82036,8 @@ const PUFF=(function(){
   // Thermal behavior belongs to the platform anyway, so one pool per protocol
   // is both sturdier and fills up far faster. A future proxy/other platform
   // simply gets its own bucket by returning a different id here.
-  const platformId=()=>PUFF.protocol==='legacy'?'peak-pro-legacy':'peak-pro-lorax';
+  // (r175) A device that stores integers (the Proxy) learns in its own pool.
+  const platformId=()=>PUFF.protocol==='legacy'?'peak-pro-legacy':PUFF.numberFormat==='integer'?'lorax-integer':'peak-pro-lorax';
   // Sticky, so a save that happens after a disconnect still lands in the pool
   // it was learned in rather than a placeholder bucket.
   let warmupPlatform=platformId();
@@ -82006,7 +82065,11 @@ const PUFF=(function(){
   const activeHeat=state=>state===7||state===8;
   const heatCycleDetected=()=>activeHeat(lastState)||lastState===9||heatStartedInGame;
   const nextCycleControls=()=>[$('pTarget'),$('pSet'),$('pSessionTarget'),$('pSessionSet'),$('pColor'),$('pColorHex'),$('pColorSet'),$('pBoostTime'),$('pBoostTemp'),...document.querySelectorAll('[data-profile-f]')].filter(Boolean);
-  function syncCycleControls(){const locked=heatCycleDetected();nextCycleControls().forEach(button=>button.disabled=deviceBusy||locked);const boost=$('pLiveBoost');if(boost)boost.disabled=deviceBusy||!locked;}
+  // (r175) A read-only device (PUFF.readOnly) keeps every control that writes
+  // switched off; Disconnect, Copy status and the warm-up reset stay usable.
+  // (r176) On a Proxy only the profile light stays off: its light is stored
+  // in a different CBOR layout from the Peak Pro's (integer keys).
+  function syncCycleControls(){const locked=heatCycleDetected();nextCycleControls().forEach(button=>button.disabled=deviceBusy||locked);const boost=$('pLiveBoost');if(boost)boost.disabled=deviceBusy||!locked;if(PUFF.readOnly)[...nextCycleControls(),boost,$('pHeat'),$('pIdle'),$('pSleep')].forEach(control=>{if(control)control.disabled=true;});if(PUFF.protocol==='Lorax'&&PUFF.numberFormat==='integer')[$('pColor'),$('pColorHex'),$('pColorSet')].forEach(control=>{if(control)control.disabled=true;});}
   function assertNextCycleSettingsAvailable(){if(heatCycleDetected())throw new Error('Finish or stop the current heat cycle before changing next-cycle settings.');}
   function renderBattery(now=Date.now()){const holder=$('pBatt');if(!PUFF.connected){holder.textContent='—';return;}if(!lastBatterySample){holder.textContent=batteryError?'unavailable':'checking…';return;}const age=Math.max(0,Math.round((now-lastBatteryAt)/1000)),parts=[Math.round(lastBatterySample.percent)+'%'];if(age>=8)parts.push(age+'s ago');holder.textContent=parts.join(' · ');}
   async function refreshBattery(now=Date.now()){
@@ -82173,16 +82236,16 @@ const PUFF=(function(){
         if(fullyHeated&&activeHeat(state)){if(justReady)cycleStartedAt=now;const recorded=recordWarmup(now);if(recorded!=null)setNote('ready in '+formatSeconds(recorded)+' · saved to this Peak’s warm-up history ✓');if(heatStartedInGame&&!sessionRecordedForCycle){recordStrainSession(heatStrainId);sessionRecordedForCycle=true;}if(justReady&&pendingSmokeSession){pendingSmokeSession.live=true;sessionRamble.onPeakReady();setNote(pendingSmokeSession.strainName+' is ready · '+pendingSmokeSession.seconds+' second session underway ✓');}}
         updateWarmupDisplay(target,heater,state,now);
         if(session>0){const observedSeconds=smokeSessionSeconds(session);if(pendingSmokeSession?.live&&pendingSmokeSession.seconds!==observedSeconds){pendingSmokeSession.seconds=observedSeconds;sessionRamble.setDuration(observedSeconds);}let label=formatSeconds(session);if(cycleStartedAt&&activeHeat(state)){const left=Math.max(0,session-(now-cycleStartedAt)/1000);label+=' · detected · ~'+formatSeconds(left)+' left';}else if(activeHeat(state))label+=' · starts when hot';$('pSession').textContent=label;if(document.activeElement!==$('pSessionTarget'))$('pSessionTarget').value=Math.round(session);}else $('pSession').textContent='—';
-        const liveFahrenheit=Math.round(toFahrenheit(heater)),liveCelsius=Math.round(heater),status=heatStatus(target,heater,state);$('pLiveTemp').textContent=liveFahrenheit+'°F · '+liveCelsius+'°C'+status;
+        const liveFahrenheit=Math.round(toFahrenheit(heater)),liveCelsius=Math.round(heater),status=heatStatus(target,heater,state);$('pLiveTemp').textContent=Number.isFinite(heater)?liveFahrenheit+'°F · '+liveCelsius+'°C'+status:'not reported';
       }else{$('pSession').textContent='—';$('pLiveTemp').textContent='—';$('pWarmup').textContent='not available';}
       lastTelemetryAt=Date.now();missedPolls=0;renderLink(lastTelemetryAt);
       if(deviceBusy)return;
       if(profileRgbDirty||now-lastRgbAt>12000){const rgb=await safely(()=>PUFF.profileRgb()),hasPalette=!!(rgb&&Array.isArray(rgb.palette)&&rgb.palette.length);if(hasPalette){renderRgb(rgb);setSpellPaletteFromPeak(rgb.palette);lastRgbAt=now;}else if(PUFF.protocol!=='Lorax'){renderRgb(null);clearPeakSpellPalette();if(target!=null)setSpellToneFromFahrenheit(Math.round(toFahrenheit(target)));lastRgbAt=now;}else if(!usingPeakRgb){renderRgb(null);}profileRgbDirty=false;}
     }finally{refreshInFlight=false;renderLink();void refreshBattery(Date.now());}
   }
-  function onDisc(){deviceActionEpoch++;backgroundTelemetryGeneration++;lastReadError='';selectedProfile=null;cycleStartedAt=null;warmupAttempt=null;refreshInFlight=false;missedPolls=0;lastState=null;lastTelemetryAt=0;inactiveReads=0;sessionRecordedForCycle=false;heatStartedInGame=false;clearCycleTracking();lastBatteryAt=0;lastBatteryAttemptAt=0;lastBatterySample=null;batteryError='';$('pBatt').textContent='—';setDeviceBusy(false);clearPeakSpellPalette();puffPanel.classList.remove('online');setStat('disconnected');live.style.display='none';$('puffConnect').style.display='block';if(poll){clearTimeout(poll);poll=null;}renderLink();}
+  function onDisc(){connectedName='';deviceActionEpoch++;backgroundTelemetryGeneration++;lastReadError='';selectedProfile=null;cycleStartedAt=null;warmupAttempt=null;refreshInFlight=false;missedPolls=0;lastState=null;lastTelemetryAt=0;inactiveReads=0;sessionRecordedForCycle=false;heatStartedInGame=false;clearCycleTracking();lastBatteryAt=0;lastBatteryAttemptAt=0;lastBatterySample=null;batteryError='';$('pBatt').textContent='—';setDeviceBusy(false);clearPeakSpellPalette();puffPanel.classList.remove('online');setStat('disconnected');live.style.display='none';$('puffConnect').style.display='block';if(poll){clearTimeout(poll);poll=null;}renderLink();}
   $('puffConnect').onclick=()=>deviceAction('requesting device…',async isCurrent=>{
-    setNote('');try{const connected=await PUFF.connect();if(!isCurrent()){PUFF.disconnect();return;}const profile=await PUFF.activeProfile();if(!isCurrent()){PUFF.disconnect();return;}selectedProfile=profile;warmupPlatform=platformId();migrateLegacyWarmups();warmupSamples=loadWarmups();lastWarmupSeconds=null;warmupAttempt=null;puffPanel.classList.add('online');setStat('connected ✓ · '+connected.protocol+' · '+connected.name);live.style.display='flex';$('puffConnect').style.display='none';const connectedDevice=PUFF.device;connectedDevice?.addEventListener('gattserverdisconnected',()=>{if(PUFF.device===connectedDevice)onDisc();},{once:true});}catch(e){if(!isCurrent())return;onDisc();setStat('⚠ '+e.message);if(/service|GATT|not found|No Services|control service/i.test(e.message))setNote('Put the Peak into Bluetooth pairing mode: wake it, then hold the button about 6 seconds until it flashes blue. Close the Puffco app or any other Bluetooth connection before retrying.');else if(/secure|localhost/i.test(e.message))setNote('Run the game from http://localhost (I can hand you a one-click launcher).');}
+    setNote('');try{const connected=await PUFF.connect();if(!isCurrent()){PUFF.disconnect();return;}const profile=await PUFF.activeProfile();if(!isCurrent()){PUFF.disconnect();return;}selectedProfile=profile;warmupPlatform=platformId();migrateLegacyWarmups();warmupSamples=loadWarmups();lastWarmupSeconds=null;warmupAttempt=null;puffPanel.classList.add('online');connectedName=connected.name;setStat(connectedLine());if(PUFF.numberFormat==='integer')setNote('Proxy: temperature, profiles, duration, Heat, Stop heat, Sleep and Boost write in its own whole-number format. The profile light stays off for now.');live.style.display='flex';$('puffConnect').style.display='none';const connectedDevice=PUFF.device;connectedDevice?.addEventListener('gattserverdisconnected',()=>{if(PUFF.device===connectedDevice)onDisc();},{once:true});}catch(e){if(!isCurrent())return;onDisc();setStat('⚠ '+e.message);if(/service|GATT|not found|No Services|control service/i.test(e.message))setNote('Put the Peak into Bluetooth pairing mode: wake it, then hold the button about 6 seconds until it flashes blue. Close the Puffco app or any other Bluetooth connection before retrying.');else if(/secure|localhost/i.test(e.message))setNote('Run the game from http://localhost (I can hand you a one-click launcher).');}
   });
   $('pSet').onclick=()=>deviceAction('saving temperature…',()=>setTargetFahrenheit(+$('pTarget').value)).catch(e=>setNote('⚠ '+e.message));
   $('pSessionSet').onclick=()=>deviceAction('saving duration…',()=>setSessionSeconds(+$('pSessionTarget').value)).catch(e=>setNote('⚠ '+e.message));
@@ -82198,7 +82261,7 @@ const PUFF=(function(){
   $('pSleep').onclick=()=>deviceAction('requesting sleep…',async()=>{await PUFF.mode('sleep');warmupAttempt=null;cycleStartedAt=null;sessionRecordedForCycle=false;heatStartedInGame=false;clearCycleTracking();setNote('sleep mode requested ✓');}).catch(e=>setNote('⚠ '+e.message));
   $('pDisc').onclick=()=>{PUFF.disconnect();onDisc();setNote('Disconnected. The Peak Pro continues its current cycle independently.');};
   $('pWarmupReset').onclick=()=>{warmupSamples=[];lastWarmupSeconds=null;warmupAttempt=null;saveWarmups();$('pWarmup').textContent='learning · 0 runs';setNote('Warm-up learning for this Peak was reset.');};
-  $('pCopyDiag').onclick=async()=>{const age=lastTelemetryAt?Math.max(0,Math.round((Date.now()-lastTelemetryAt)/1000))+'s':'never',batteryAge=lastBatteryAt?Math.max(0,Math.round((Date.now()-lastBatteryAt)/1000))+'s':'never',battery=lastBatterySample?Math.round(lastBatterySample.percent)+'% · raw '+lastBatterySample.raw+' · '+lastBatterySample.scale:'unavailable',lastError=lastReadError?String(lastReadError?.message||lastReadError):'none',report=['Emberwatch Peak Pro status','connected: '+PUFF.connected,'protocol: '+(PUFF.protocol||'none'),'last response: '+age,'last read error: '+lastError,'state: '+$('pState').textContent,'target: '+$('pTemp').textContent,'reported heater: '+$('pLiveTemp').textContent,'session: '+$('pSession').textContent,'battery: '+battery,'battery age: '+batteryAge,'warm-up samples: '+warmupSamples.length,'profile slot raw: '+PUFF.lastProfileSlotRaw,'ready source: state8='+(lastState===8)+' tempReady=n/a','build: '+(window.EMBER?.diagnostics?.().revision||'unknown'),'last connection:',...(PUFF.connectLog.length?PUFF.connectLog.map(line=>'  '+line):['  none this session'])].join('\n');    // Always put the report on screen as selectable text. It used to only try
+  $('pCopyDiag').onclick=async()=>{const age=lastTelemetryAt?Math.max(0,Math.round((Date.now()-lastTelemetryAt)/1000))+'s':'never',batteryAge=lastBatteryAt?Math.max(0,Math.round((Date.now()-lastBatteryAt)/1000))+'s':'never',battery=lastBatterySample?Math.round(lastBatterySample.percent)+'% · raw '+lastBatterySample.raw+' · '+lastBatterySample.scale:'unavailable',lastError=lastReadError?String(lastReadError?.message||lastReadError):'none',report=['Emberwatch Peak Pro status','connected: '+PUFF.connected,'protocol: '+(PUFF.protocol||'none'),'numbers: '+(PUFF.numberFormat||'not settled')+(PUFF.readOnly?' · controls off, reading only':''),'heater path: '+(PUFF.heaterPath||'none'),'last response: '+age,'last read error: '+lastError,'state: '+$('pState').textContent,'target: '+$('pTemp').textContent,'reported heater: '+$('pLiveTemp').textContent,'session: '+$('pSession').textContent,'battery: '+battery,'battery age: '+batteryAge,'warm-up samples: '+warmupSamples.length,'profile slot raw: '+PUFF.lastProfileSlotRaw,'ready source: state8='+(lastState===8)+' tempReady=n/a','build: '+(window.EMBER?.diagnostics?.().revision||'unknown'),'last connection:',...(PUFF.connectLog.length?PUFF.connectLog.map(line=>'  '+line):['  none this session'])].join('\n');    // Always put the report on screen as selectable text. It used to only try
     // the clipboard and then cram the whole thing into a one-line note, so if
     // the copy silently failed there was nothing to hand over — exactly when
     // you most need it, right after a connection drops.

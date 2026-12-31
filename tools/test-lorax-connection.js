@@ -72,7 +72,8 @@ function simulated(mode) {
       assert.equal(outcome.hung, undefined, mode + ': connection must settle even if a GATT write never does');
       if (mode === 'success' || mode === 'reply-before-write' || mode === 'with-response') {
         assert.equal(outcome.value?.protocol, 'Lorax');
-        assert.deepEqual(sim.commands, [2, 0, 1, 16], 'limits, seed, unlock, firmware read; no heating commands');
+        assert.deepEqual(sim.commands.slice(0, 4), [2, 0, 1, 16], 'limits, seed, unlock, firmware read');
+        assert.ok(sim.commands.slice(4).every(opcode => opcode === 16), 'after the unlock a connection only reads; no write of any kind');
       } else {
         assert.match(outcome.error.message, mode === 'write-error' ? /GATT write failed/ : /did not answer the limits request/);
         assert.equal(sim.device.gatt.connected, false, 'failed setup releases the connection');
