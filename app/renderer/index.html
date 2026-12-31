@@ -81601,18 +81601,23 @@ const PUFF=(function(){
   // address prefixes puff.social lists for Puffco devices.
   const PUFFCO_NAME_PREFIXES='000B57 003C84 040D84 048727 04CD15 04E3E5 086BD7 08B95F 08DDEB 0C2A6F 0C4314 0CAE5F 0CEFF6 142D41 14B457 187A3E 1C34F1 1CC089 286847 287681 28DBA7 2C1165 30FB10 3410F4 3425B4 38398F 385B44 385CFB 3C2EF5 403059 44E2F8 4C5BB3 4C97A1 50325F 540F57 583BC2 588E81 5C0272 5CC7C1 60A423 60B647 60EFAB 680AE2 6C5CB1 6CFD22 705464 70AC08 70C59C 7CC6B6 804B50 842712 842E14 847127 84B4DB 84BA20 84FD27 881A14 8C65A3 8C6FB9 8CF681 9035EA 90395E 90AB96 90FD9F 943469 94B216 94DEB8 94EC32 980C33 A46DD4 A49E69 B0C7DE B43522 B43A31 B4E3F9 BC026E BC33AC C4D8C8 CC86EC CCCCCC D0CF5E D44867 D87A3B DC8E95 E0798D E406BF E8E07E EC1BBD ECF64C F082C0 F0AD4E F4B3B1 F84477 FC4D6A'.split(' ');
   const LEGACY={ services:['06caf9c0-74d3-454f-9be9-e30cd999c17a','f9a98c15-c651-4f34-b656-d100bf580000'], off:{seed:'e0',battery:'20',temp:'25',tempCmd:'26',mode:'40',state:'22'}, key:'FUrZc0WilhUBteT2JlCc+A==' };
-  let device=null, protocol='', chars={}, loraxChars=null, seq=0, commandQueue=Promise.resolve(),connectionEpoch=0;
+  // One link is one connection to one device: its characteristics, its number
+  // format, its queue and the replies it waits for. An attempt is one press of
+  // Connect (or one reconnect) and may go through up to three links. Everything
+  // below works on the link it was given, never on "the current one", so
+  // whatever an ended link still delivers late lands on that link and stops.
+  let link=null, attempt=null, remembered=null, granted=[], shownDevice=null, lastModel='Puffco', lastTeardown=-1e9, seq=0;
+  // Devices that finished a whole handshake since the page loaded.
+  const proven=new WeakSet();
+  let dropped=null;
   // Kept so a bad slot read can be reported instead of just thrown away.
   let lastProfileSlotRaw='never read';
-  // (r175) How this device stores numbers, and where it reports its heater;
-  // both settled by reads during connect (settleNumbers). '' until known.
-  let numberFormat='', heaterPath='';
-  // (r164) Each step of the last connection attempt, with its time, so the
-  // status report says where a connection stopped and why, not only that it
-  // did. bondError is the bond read's own failure, carried into the error a
-  // later step raises, because that is usually the real cause.
-  let connectLog=[], connectStarted=0, bondError='';
-  function logStep(text){ connectLog.push('+'+((performance.now()-connectStarted)/1000).toFixed(1)+'s '+text); if(connectLog.length>24)connectLog.shift(); }
+  // Each step of the last connection attempts, with its time and the original
+  // error text, so the status report says where a connection stopped and why.
+  let connectLog=[], connectStarted=0;
+  const now=()=>performance.now();
+  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  function logStep(text){ connectLog.push('+'+((now()-connectStarted)/1000).toFixed(1)+'s '+text); if(connectLog.length>60)connectLog.shift(); }
   function notePairing(report){
     if(!report)return;
     const r=report.result==='asked'?'Windows asked to pair with '+report.name+(report.kind==='confirmPin'?' (PIN check)':'')
@@ -81620,12 +81625,134 @@ const PUFF=(function(){
       :report.result==='cancelled'?'pairing with '+report.name+' cancelled in the dialog'
       :'pairing with '+report.name+' refused: '+(report.reason||'no reason');
     logStep(r);
+    if(attempt?.link&&report.result!=='asked')attempt.link.pairingDeclined=report.result!=='confirmed';
   }
-  const pending=new Map();
-  function flushPending(reason='Peak Pro connection closed.'){
-    connectionEpoch++;
-    for(const request of pending.values()){ clearTimeout(request.timer); request.reject(new Error(reason)); }
-    pending.clear(); commandQueue=Promise.resolve();
+  // Every rejection carries a code the panel can look up and a plain message.
+  // A DOMException has a numeric code of its own, so only a text code is ours.
+  function puffError(code,message,extra){ return Object.assign(new Error(message),{code},extra); }
+  const isCoded=error=>typeof error?.code==='string';
+  const rawText=error=>String(error?.message||error||'unknown error');
+  const BUSY=/in progress/i, LOST=/disconnected|not connected|no longer connected|connection error/i,
+    AUTH=/authenticat|authoriz|encrypt|\bpair/i, RADIO_OFF=/adapter (?:is )?not (?:available|found|present)|low energy not available|bluetooth (?:is )?(?:turned )?off/i;
+  function modelOf(L){
+    if(!L)return lastModel;
+    if(L.protocol==='legacy')return 'Puffco';
+    if(L.numberFormat)return L.numberFormat==='integer'?'Proxy':'Peak Pro';
+    return modelFromName(L.device?.name);
+  }
+  const modelFromName=name=>/proxy/i.test(name||'')?'Proxy':/peak/i.test(name||'')?'Peak Pro':'Puffco';
+  const the=L=>'The '+modelOf(L);
+  const supersededError=()=>puffError('superseded','This connection attempt was stopped.');
+  const droppedError=L=>puffError('dropped',the(L)+' disconnected. Keep it awake and close to the PC, then reconnect.',{transient:true});
+  const silentError=L=>puffError('silent',the(L)+' is connected but does not answer. Close the Puffco app and any other Emberwatch window, hold its button until the light flashes blue, then connect again.');
+  // Turns whatever the browser threw into one of ours. The original text goes
+  // to the log, because it is what tells one Windows fault from another.
+  function explain(error,L,step=''){
+    if(L?.dead&&L.error)return L.error;
+    if(isCoded(error))return error;
+    const raw=rawText(error); logStep((step||'command')+' failed: '+(error?.name&&error.name!=='Error'?error.name+': ':'')+raw);
+    const x={cause:error};
+    if(RADIO_OFF.test(raw))return puffError('bluetooth-off','Bluetooth is off on this PC. Turn it on in Windows Settings, then connect again.',x);
+    if(AUTH.test(raw)&&!LOST.test(raw))return /time/i.test(raw)?puffError('pairing-timeout','Pairing was not confirmed in time. Connect again and press Pair when Windows asks.',x)
+      :puffError('pairing-refused',the(L)+' was not paired. Hold its button until the light flashes blue, connect again and press Pair when Windows asks.',x);
+    if(BUSY.test(raw))return step==='connect'||step==='pairing'?puffError('pairing-busy','Windows is still busy with an earlier pairing. Wait a moment and connect again; if it keeps happening, restart the PC.',{...x,transient:step==='connect'})
+      :puffError('gatt-busy','Bluetooth is still busy with an earlier request. Try again in a moment.',x);
+    if(step==='connect')return puffError('unreachable','Could not reach the '+modelOf(L)+'. Wake it, keep it close, and close the Puffco app and any other window that uses it.',{...x,transient:true});
+    if(LOST.test(raw)||(L&&!L.device.gatt.connected))return Object.assign(droppedError(L),x);
+    return puffError('not-sent','The request could not be sent to the '+modelOf(L)+'. Try again.',x);
+  }
+  // The same for the steps that only list and subscribe: a fresh connection can
+  // cure those, so an unexplained fault there is worth another try.
+  function setupFault(error,L,step){
+    const fault=explain(error,L,step);
+    if(fault.code==='gatt-busy')return Object.assign(fault,{transient:true});
+    return fault.code==='not-sent'?puffError('unreachable','Windows connected to the '+modelOf(L)+' but could not set it up. Keep it awake and close, then connect again.',{transient:true,cause:error}):fault;
+  }
+  function newLink(device){ return {device,dead:false,error:null,live:false,established:false,protocol:'',chars:{},lorax:null,numberFormat:'',heaterPath:'',
+    queue:[],running:null,pending:new Map(),waiters:new Set(),undo:[],unanswered:0,stoppedAt:-1e9,bonded:false,pairing:false,pairingDeclined:false,doubt:null,bondFor:0}; }
+  function listen(L,target,type,handler){ target.addEventListener(type,handler); L.undo.push(()=>target.removeEventListener?.(type,handler)); }
+  // Ends a link once and for all: everything waiting on it is refused, its
+  // listeners go, and the browser is told to disconnect even when it says it
+  // is not connected, since that is what cancels a connect still under way.
+  function endLink(L,error,lost=''){
+    if(!L||L.dead)return;
+    const wasLive=L.live; L.dead=true; L.live=false; L.error=error; if(wasLive)lastModel=modelOf(L);
+    for(const undo of L.undo)try{undo();}catch{}
+    for(const refuse of [...L.waiters])refuse(error); L.waiters.clear();
+    for(const request of L.pending.values())request.reject(error); L.pending.clear();
+    for(const job of L.queue.splice(0)){ clearTimeout(job.timer); job.reject(error); }
+    if(link===L)link=null;
+    lastTeardown=now(); try{L.device.gatt.disconnect();}catch{}
+    if(wasLive&&lost){
+      logStep('connection lost: '+lost); shownDevice=L.device;
+      if(typeof dropped==='function')try{dropped(lost);}catch(failure){ logStep('drop handler: '+rawText(failure)); }
+    }
+  }
+  // Waits for one promise of the browser's, but never for ever. A timer can
+  // fire late, together with the notification it was racing, when the game has
+  // blocked the page; so on expiry anything already queued gets one more turn,
+  // and a longer one when the timer itself was late.
+  function within(L,ms,start,expired){
+    if(L.dead)return Promise.reject(L.error);
+    return new Promise((resolve,reject)=>{
+      let timer=0; const due=now()+ms;
+      const settle=(finish,value)=>{ clearTimeout(timer); L.waiters.delete(refuse); finish(value); };
+      const refuse=error=>settle(reject,error);
+      L.waiters.add(refuse);
+      timer=setTimeout(()=>{ timer=setTimeout(()=>refuse(expired()),now()-due>250?600:150); },ms);
+      let work; try{ work=Promise.resolve(start()); }catch(error){ work=Promise.reject(error); }
+      work.then(value=>settle(resolve,value),refuse);
+    });
+  }
+  const pause=(L,ms)=>within(L,ms+60000,()=>delay(ms),supersededError);
+  const slow=(L,what)=>()=>{ logStep(what+': no answer from Windows'); return puffError('timeout','Bluetooth did not finish in time. Keep the '+modelOf(L)+' awake and close, then try again.',{transient:true,hung:true}); };
+  // The one queue of a link. Windows refuses a second operation on a
+  // characteristic while the first is unfinished, so one job runs at a time
+  // and the next waits until its write has settled as well as its reply, for
+  // at most two seconds after the write began. An urgent job goes to the front
+  // and does not wait out a slow reply, only the write.
+  function enqueue(L,run,{urgent=false,heat=false,expires=0}={}){
+    if(L.dead)return Promise.reject(L.error);
+    return new Promise((resolve,reject)=>{
+      const job={run,resolve,reject,heat,wrote:false,over:false,sent:Promise.resolve(),startedAt:0,timer:0};
+      if(expires)job.timer=setTimeout(()=>{ const at=L.queue.indexOf(job); if(at>=0){L.queue.splice(at,1); reject(lateError(L));} },expires);
+      if(!urgent)L.queue.push(job);
+      else {
+        L.queue.unshift(job);
+        const nudge=()=>{ if(L.dead||!L.queue.includes(job))return; if(L.running?.wrote)L.running.free(); if(L.queue.includes(job))setTimeout(nudge,120); };
+        setTimeout(nudge,500);
+      }
+      pump(L);
+    });
+  }
+  function pump(L){
+    if(L.dead||L.running||!L.queue.length)return;
+    const job=L.queue.shift(); clearTimeout(job.timer); L.running=job; job.startedAt=now();
+    job.free=()=>{ if(L.running===job){L.running=null;pump(L);} };
+    let result; try{ result=job.run(job); }catch(error){ job.reject(error); job.free(); return; }
+    result.then(job.resolve,job.reject);
+    result.then(()=>{},()=>{}).then(()=>{ job.over=true; return job.wrote?null:Promise.race([job.sent,delay(Math.max(0,2000-(now()-job.startedAt)))]); }).then(job.free);
+  }
+  // Starts a browser operation and notes when it has settled. A refusal with
+  // "in progress" means that nothing went out, so it may be tried again
+  // shortly; the caller says for how long, and zero means never.
+  function perform(L,job,start,retryMs){
+    const until=now()+retryMs;
+    const work=(async()=>{ for(;;){
+      try{ return await start(); }
+      catch(error){ if(L.dead||job.over||!BUSY.test(rawText(error))||now()>=until)throw error; await delay(90); if(L.dead||job.over)throw error; }
+    } })();
+    job.sent=work.then(()=>{job.wrote=true;},()=>{job.wrote=true;});
+    return work;
+  }
+  // A plain read, write or subscription, as a job of the queue.
+  function gatt(L,what,ms,start,{retryMs=1200,urgent=false,heat=false,expires=0,before=null}={}){
+    return enqueue(L,job=>{ checkConnected(L); if(before)before(); return within(L,ms,()=>perform(L,job,start,retryMs),slow(L,what)); },{urgent,heat,expires});
+  }
+  function checkConnected(L){
+    if(L.dead)throw L.error;
+    if(L.device.gatt.connected)return;
+    const error=droppedError(L); endLink(L,error,'dropped'); throw error;
   }
   const bytes=s=>new TextEncoder().encode(s);
   function base64(s){ return Uint8Array.from(atob(s),c=>c.charCodeAt(0)); }
@@ -81633,9 +81760,7 @@ const PUFF=(function(){
   function f32(n){ const b=new Uint8Array(4); new DataView(b.buffer).setFloat32(0,n,true); return b; }
   function cat(...a){ const n=a.reduce((s,b)=>s+b.length,0), out=new Uint8Array(n); let i=0; a.forEach(b=>{out.set(b,i);i+=b.length;}); return out; }
   function offsetOf(uuid){ const i=uuid.toLowerCase().indexOf('d100bf58'); return i<0?null:uuid.substr(i+8,2).toLowerCase(); }
-  function assertChar(ch,label){ if(!ch) throw new Error('Peak Pro '+label+' characteristic is unavailable.'); return ch; }
-  async function write(ch,data){
-    if(!ch) throw new Error('Peak Pro control channel is unavailable.');
+  function write(ch,data){
     // Method presence describes the browser API, not this characteristic.
     // Prefer no-response only when advertised; older Peak channels can require
     // acknowledged writes. Do not resend a failed write through another mode.
@@ -81643,268 +81768,390 @@ const PUFF=(function(){
     if((!props||props.writeWithoutResponse)&&ch.writeValueWithoutResponse) return ch.writeValueWithoutResponse(data);
     if((!props||props.write)&&ch.writeValueWithResponse) return ch.writeValueWithResponse(data);
     if((!props||props.write||props.writeWithoutResponse)&&ch.writeValue) return ch.writeValue(data);
-    throw new Error('This Peak Pro does not expose a writable control channel.');
+    throw puffError('not-supported-device','This Puffco has no channel that takes commands.');
   }
-  function replyHandler(event){
+  function onReply(L,event){
     const value=event?.target?.value;
-    if(!value||value.byteLength<3)return;
-    const id=value.getUint16(0,true), request=pending.get(id);
-    if(!request) return;
-    pending.delete(id); clearTimeout(request.timer);
+    if(L.dead||!value||value.byteLength<3)return;
+    const id=value.getUint16(0,true), request=L.pending.get(id);
+    // A late answer to a recent command still shows that the device is there.
+    if(request||((seq-1-id)&0xffff)<40)L.unanswered=0;
+    if(!request)return;
+    L.pending.delete(id);
     // Lorax replies are sequence (2 bytes), status (1 byte), then payload.
-    // Puffco.app rejects non-zero status responses; treating them as successes
-    // made the previous panel claim a heat cycle had started when it had not.
+    // Treating a non-zero status as success once made the panel claim a heat
+    // cycle had started when it had not.
     const status=value.getUint8(2), payload=new Uint8Array(value.buffer.slice(value.byteOffset+3,value.byteOffset+value.byteLength));
-    if(status) request.reject(new Error('Peak Pro rejected '+request.label+' (Lorax code '+status+').'));
+    if(status){ logStep('refused '+request.label+' with Lorax code '+status); request.reject(puffError('rejected',the(L)+' refused that request (code '+status+').',{lorax:status})); }
     else request.resolve(payload);
   }
-  async function loraxCommand(opcode,body=new Uint8Array(),expected=null,label='command 0x'+opcode.toString(16),timeoutMs=5000,isFresh=null){
-    const epoch=connectionEpoch;
-    const job=async()=>{
-      if(epoch!==connectionEpoch)throw new Error('Peak Pro connection changed before this command could run.');
-      if(typeof isFresh==='function'&&!isFresh())throw new Error('Background Peak read was superseded.');
-      if(!device?.gatt?.connected||!loraxChars?.command)throw new Error('Peak Pro connection was lost. Reconnect manually when it is nearby.');
+  // One Lorax command. The caller has its answer as soon as the reply is in,
+  // which can be before the browser reports the write finished; the queue is
+  // held until both are.
+  function loraxCommand(L,opcode,body=new Uint8Array(),{expected=null,label='command 0x'+opcode.toString(16),timeoutMs=5000,isFresh=null,retryMs=1200,urgent=false,heat=false,expires=0,before=null}={}){
+    return enqueue(L,job=>{
+      if(typeof isFresh==='function'&&!isFresh())throw puffError('superseded','This reading was no longer needed.');
+      checkConnected(L); if(before)before();
       const id=seq++&0xffff, packet=cat(u16(id),Uint8Array.of(opcode),body);
-      const reply=new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>{pending.delete(id);reject(new Error('Peak Pro did not answer the '+label+'. Keep it awake and nearby; if it never answers, hold its button until the light flashes blue and connect again.'));},timeoutMs);
-        pending.set(id,{resolve,reject,timer,label});
-      });
-      // The reply can arrive before the browser reports the write finished.
-      // Chrome on Windows refuses a second write while the first is pending
-      // ("GATT operation already in progress"), so the queue is held until the
-      // write has settled too, for up to two seconds after the reply.
-      const sent=write(loraxChars.command,packet),settled=sent.then(()=>{},()=>{});
-      try { const payload=await Promise.race([sent.then(()=>reply),reply]); await Promise.race([settled,delay(2000)]); if(expected!==null&&payload.length!==expected) throw new Error('Unexpected Peak Pro response.'); return payload; }
-      catch(e){ const p=pending.get(id); if(p){clearTimeout(p.timer);pending.delete(id);} throw e; }
-    };
-    const result=commandQueue.then(job,job); commandQueue=result.catch(()=>{}); return result;
+      const reply=new Promise((resolve,reject)=>L.pending.set(id,{resolve,reject,label}));
+      const answer=within(L,timeoutMs,()=>{ const sent=perform(L,job,()=>write(L.lorax.command,packet),retryMs); return Promise.race([sent.then(()=>reply),reply]); },
+        ()=>puffError('timeout',the(L)+' did not answer. Keep it awake and close.',{transient:true,unanswered:true,wrote:job.wrote}));
+      return answer.then(payload=>{
+        if(expected!==null&&payload.length!==expected)throw puffError('rejected',the(L)+' gave an answer Emberwatch does not understand.',{malformed:true});
+        return payload;
+      },error=>{
+        if(!error.unanswered)throw explain(error,L,label);
+        logStep('no answer to '+label+(job.wrote?'':'; its write never finished'));
+        if(++L.unanswered>=3)endLink(L,silentError(L),'silent');
+        throw error;
+      }).finally(()=>L.pending.delete(id));
+    },{urgent,heat,expires});
   }
-  async function loraxRead(path,size,offset=0,isFresh=null){ return loraxCommand(0x10,cat(u16(offset),u16(size),bytes(path)),null,'read '+path,2500,isFresh); }
-  // (r175) No write went to a device that stores integers: every control
-  // wrote float32, which a Proxy reads as a number in the billions. (r176)
-  // The controls now encode each value in the device's own format
-  // (encodeNumber), so the check is only that the format is known: no write
-  // goes out until this connection has read a non-zero number from the device.
-  async function loraxWrite(path,value,offset=0){ if(!numberFormat)throw new Error('Emberwatch has not yet read how this Puffco stores numbers, so nothing was sent. Wait a moment for a reading and try again.'); await loraxCommand(0x11,cat(u16(offset),Uint8Array.of(0),bytes(path),Uint8Array.of(0),value),0); }
-  async function authenticateLorax(){
-    let lastError;
-    // A single short retry covers the device's post-connect transition without
-    // repeatedly poking a Peak that has already rejected the unlock.
-    for(let attempt=0;attempt<2;attempt++){ try {
-      const seed=await loraxCommand(0x00,new Uint8Array(),16,'access-seed request');
-      // Lorax unlock is the first 16 bytes of SHA-256(key || seed), not the
-      // complete 32-byte digest. Sending all 32 bytes is rejected as code 22.
+  function loraxRead(L,path,size,offset=0,isFresh=null){ return loraxCommand(L,0x10,cat(u16(offset),u16(size),bytes(path)),{label:'read '+path,timeoutMs:2500,isFresh}); }
+  const writeBody=(path,value,offset=0)=>cat(u16(offset),Uint8Array.of(0),bytes(path),Uint8Array.of(0),value);
+  // Settings only. Nothing is written before the link is live, nor until a
+  // reading has shown how this device stores numbers: a float32 written to a
+  // Proxy is a number in the billions. The mode byte has its own way out, in
+  // sendMode and stopHeat.
+  async function loraxWrite(L,path,value){
+    if(L.dead)throw L.error;
+    if(!L.live||path==='/p/app/mc')throw puffError('not-sent','Nothing was sent.');
+    if(!L.numberFormat)throw puffError('format-unknown','Emberwatch has not yet read how this Puffco stores its numbers, so nothing was sent. Wait a moment for a reading and try again.');
+    await loraxCommand(L,0x11,writeBody(path,value),{expected:0,label:'write '+path});
+  }
+  async function authenticateLorax(L){
+    // One retry on silence covers a reply lost while the device settles. A
+    // refusal is final: a device that refused the unlock is not asked again.
+    for(let round=0;;round++){ try{
+      const seed=await loraxCommand(L,0x00,new Uint8Array(),{expected:16,label:'access seed'});
+      // The unlock is the first 16 bytes of SHA-256(key || seed), not the
+      // whole digest. Sending all 32 bytes is refused as code 22.
       const token=async key=>new Uint8Array(await crypto.subtle.digest('SHA-256',cat(key,seed))).slice(0,16);
-      try{ await loraxCommand(0x01,await token(base64(LORAX.key)),0,'access unlock'); return; }
+      try{ await loraxCommand(L,0x01,await token(base64(LORAX.key)),{expected:0,label:'access unlock'}); return; }
       catch(error){
-        // (r172) The Puffco app's bundle carries a second form of the unlock,
-        // the seed after sixteen zero bytes, which home-assistant-puffco tries
-        // when the first is refused. Here too: once, only on a refusal with a
-        // Lorax code, never on silence, and never again after it.
-        if(!/Lorax code/.test(String(error?.message||error))||!device?.gatt?.connected)throw error;
-        logStep('unlock refused: '+String(error?.message||error).replace(/\.+$/,'')+'; trying the second form once');
-        await loraxCommand(0x01,await token(new Uint8Array(16)),0,'access unlock, second form'); logStep('unlocked with the second form'); return;
+        // The Puffco app carries a second form of the unlock, the seed after
+        // sixteen zero bytes. It is tried once, only on a refusal with a
+        // Lorax code, never on silence.
+        if(!error.lorax||L.dead)throw error;
+        logStep('unlock refused with code '+error.lorax+'; trying the second form once');
+        await loraxCommand(L,0x01,await token(new Uint8Array(16)),{expected:0,label:'access unlock, second form'}); logStep('unlocked with the second form'); return;
       }
-    } catch(error){ lastError=error; if(!device?.gatt?.connected||/rejected|Lorax code|access unlock/i.test(String(error?.message||error))) throw error; if(attempt===0)await delay(220); } }
-    throw lastError;
+    }catch(error){
+      if(L.dead)throw L.error;
+      if(error.lorax)throw puffError('unlock-refused',the(L)+' refused Emberwatch’s unlock (code '+error.lorax+'). Update it in the Puffco app, then connect again.',{lorax:error.lorax});
+      if(round)throw error.unanswered?silentError(L):error;
+      await pause(L,220);
+    } }
   }
-  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   // Firmware letters as Puffco and puff.social write them: 1 is A, 26 Z, 27 AA.
   function firmwareName(n){ let s=''; while(n-->0){ s=String.fromCharCode(65+n%26)+s; n=Math.floor(n/26); } return s||'A'; }
-  async function discoverServices(server){
-    const services=await server.getPrimaryServices(), found=new Map();
-    for(const service of services){ const characteristics=await service.getCharacteristics(); found.set(service.uuid.toLowerCase(),{service,characteristics}); }
+  async function discoverServices(L,server){
+    let services=[]; const found=new Map();
+    try{ services=await gatt(L,'service discovery',15000,()=>server.getPrimaryServices()); }
+    catch(error){ if(error?.name!=='NotFoundError')throw setupFault(error,L,'service discovery'); logStep('service discovery: '+rawText(error)); }
+    for(const service of services){
+      const uuid=service.uuid.toLowerCase();
+      try{ found.set(uuid,{service,characteristics:await gatt(L,'characteristics of '+uuid.slice(0,8),8000,()=>service.getCharacteristics())}); }
+      catch(error){
+        // Only the control services matter; a firmware-update service that
+        // will not list itself is left out.
+        if(L.dead||uuid===LORAX.service||LEGACY.services.includes(uuid)||LOST.test(rawText(error)))throw setupFault(error,L,'service discovery');
+        logStep('skipped service '+uuid.slice(0,8)+': '+rawText(error));
+      }
+    }
     return found;
   }
-  async function failedConnectCleanup(reason){
-    const selected=device; protocol='';chars={};loraxChars=null;flushPending(reason||'Peak Pro connection setup ended.');
-    try{if(selected?.gatt?.connected)selected.gatt.disconnect();}catch{}
-    if(device===selected)device=null;
+  // ---- choosing a device --------------------------------------------------
+  function chooserError(error){
+    const raw=rawText(error), name=error?.name||'', x={cause:error};
+    if(RADIO_OFF.test(raw))return puffError('bluetooth-off','Bluetooth is off on this PC. Turn it on in Windows Settings, then connect again.',x);
+    if(name==='NotAllowedError'||name==='SecurityError'||/denied|disabled|policy|permission/i.test(raw))return puffError('blocked','The browser did not allow Bluetooth for this page. Allow Bluetooth in the site settings and press Connect again.',x);
+    if(name==='NotSupportedError')return puffError('unsupported','This browser cannot use Bluetooth. Use Chrome or Edge on the PC.',x);
+    return puffError('cancelled','No device was chosen.',x);
   }
-  async function connect(){
-    if(!navigator.bluetooth) throw new Error('Web Bluetooth unsupported — use desktop Chrome or Edge.');
-    if(!window.isSecureContext) throw new Error('Not secure context — run the game from http://localhost, not by opening the file directly.');
+  async function radioIsOff(){
+    try{ if(typeof navigator.bluetooth.getAvailability!=='function')return false;
+      return await Promise.race([navigator.bluetooth.getAvailability(),delay(1500)])===false; }catch{ return false; }
+  }
+  function checkBrowser(){
+    // Chrome hides Web Bluetooth altogether on an insecure page, so that is
+    // asked first; otherwise it would read as a browser without Bluetooth.
+    if(!window.isSecureContext)throw puffError('insecure','Bluetooth needs a secure page. Open the game from https or from http://localhost, not by opening the file.');
+    if(!navigator.bluetooth)throw puffError('unsupported','This browser cannot use Bluetooth. Use Chrome or Edge on the PC.');
+  }
+  // The chooser opens only within the click, so requestDevice is called before
+  // anything is awaited.
+  async function choose(A){
+    checkBrowser();
     const requested=[LORAX.service,...LEGACY.services,BOND.pup,BOND.silabs];
-    // Puffco's advertised name varies by model and firmware. Do not filter by
-    // name here: show nearby devices and verify the Lorax service after pairing.
-    if(device?.gatt?.connected)device.gatt.disconnect();
-    flushPending('Starting a fresh Peak Pro connection.'); protocol=''; chars={}; loraxChars=null; numberFormat=''; heaterPath='';
-    // (r161) Only Puffco devices are listed: anything advertising a Puffco
-    // service or Puffco's manufacturer id (3075), named Peak or Puffco, or still
-    // named by its address, which an unrenamed Peak advertises (puff.social's
-    // prefix list). The panel's "show every device" box lists everything, for
-    // a Peak renamed to something none of these match.
+    // Only Puffco devices are listed: anything advertising a Puffco service or
+    // Puffco's manufacturer id (3075), named Peak or Puffco, or still named by
+    // its address. The panel's "show every device" box lists everything, for a
+    // device renamed to something none of these match.
     const showAll=!!document.getElementById('puffAllDevices')?.checked;
-    //
-    // (r167) Only the control services (Lorax and legacy) are filters, as on
-    // puff.social; PUP and SiLabs are asked for in optionalServices alone.
-    // r161 filtered on all four, and Chrome stopped opening its chooser: the
-    // SiLabs service is a firmware-update service, the kind Chrome's
-    // server-delivered Bluetooth blocklist bars, and a blocklisted UUID in a
-    // filter rejects the whole request before anything is shown, where in
-    // optionalServices it is only dropped. The desktop app has no such list,
-    // which is why its chooser still opened.
+    // Only the control services are filters. The SiLabs service is of the kind
+    // Chrome's blocklist bars, and a blocklisted UUID in a filter rejects the
+    // whole request before a chooser is shown, where in optionalServices it is
+    // only dropped.
     const filters=[LORAX.service,...LEGACY.services].map(uuid=>({services:[uuid]})).concat([{manufacturerData:[{companyIdentifier:3075}]},
-      ...['Peak','PEAK','Puffco','PUFFCO','Puff'].map(namePrefix=>({namePrefix})),...PUFFCO_NAME_PREFIXES.map(namePrefix=>({namePrefix}))]);
-    connectLog=[]; connectStarted=performance.now(); bondError='';
-    logStep('choosing a device'+(showAll?' (every device shown)':''));
-    try{ device=await navigator.bluetooth.requestDevice(showAll?{acceptAllDevices:true,optionalServices:requested}:{filters,optionalServices:requested}); }
-    catch(error){
-      // A browser that refuses the filtered request at once, with anything
-      // but NotFoundError, the player closing the chooser, gets the
-      // unfiltered one, once, still within the same click.
-      if(showAll||error?.name==='NotFoundError'){ logStep('chooser closed: '+(error?.name||'')+' '+String(error?.message||error)); throw error; }
-      logStep('filtered request refused: '+(error?.name||'error')+': '+String(error?.message||error)+'; showing every device');
-      device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:requested});
+      ...['Peak','PEAK','Proxy','PROXY','Puffco','PUFFCO','Puff'].map(namePrefix=>({namePrefix})),...PUFFCO_NAME_PREFIXES.map(namePrefix=>({namePrefix}))]);
+    logStep('choosing a device'+(showAll?' (every device shown)':'')); A.stage('choosing');
+    let chosen, failure=null; const everything={acceptAllDevices:true,optionalServices:requested};
+    try{ chosen=await navigator.bluetooth.requestDevice(showAll?everything:{filters,optionalServices:requested}); }
+    catch(error){ failure=error; }
+    // A browser that refuses the filtered request at once, with anything but
+    // NotFoundError, the player closing the chooser, gets the unfiltered one,
+    // once, still within the same click.
+    if(failure&&!showAll&&!A.over&&failure.name!=='NotFoundError'){
+      logStep('filtered request refused: '+(failure.name||'error')+': '+rawText(failure)+'; showing every device');
+      try{ chosen=await navigator.bluetooth.requestDevice(everything); failure=null; }catch(error){ failure=error; }
     }
-    logStep('chose '+(device.name||'an unnamed device'));
-    const bondedDevice=device;
-    bondedDevice.addEventListener('gattserverdisconnected',()=>{if(device!==bondedDevice)return;protocol='';chars={};loraxChars=null;flushPending('Peak Pro disconnected.');},{once:true});
-    // Pairing is initiated only by the user and the device button. Do not
-    // retry automatically: that can make the device buzz and re-enter pairing
-    // mode repeatedly. (Since r161 one version read does start the bond, once
-    // per click — connectAttempt.)
-    try{return await connectAttempt();}catch(error){logStep('stopped: '+String(error?.message||error));await failedConnectCleanup('Peak Pro connection setup failed.');throw error;}
+    if(A.over)throw A.error;
+    if(failure){
+      logStep('chooser closed: '+(failure.name||'')+' '+rawText(failure));
+      const error=chooserError(failure);
+      throw error.code==='cancelled'&&await radioIsOff()?puffError('bluetooth-off','Bluetooth is off on this PC. Turn it on in Windows Settings, then connect again.',{cause:failure}):error;
+    }
+    logStep('chose '+(chosen.name||'an unnamed device'));
+    return chosen;
   }
-  async function connectAttempt(){
-    const server=await device.gatt.connect(); logStep('connected');
-    const services=await discoverServices(server);
+  // Devices this page was already allowed to use, where the browser tells. Only
+  // names that can be a Puffco count, since other devices can be granted too.
+  const isPuffcoName=name=>/^(?:peak|puff|proxy)/i.test(name||'')||PUFFCO_NAME_PREFIXES.some(prefix=>String(name||'').toUpperCase().startsWith(prefix));
+  async function lookUpGranted(){
+    try{ if(typeof navigator.bluetooth?.getDevices!=='function')return;
+      const list=await Promise.race([navigator.bluetooth.getDevices(),delay(3000)]); granted=Array.isArray(list)?list.filter(device=>isPuffcoName(device.name)):[]; }catch{ granted=[]; }
+  }
+  // ---- one attempt --------------------------------------------------------
+  // The work of an attempt races its own stop, so cancelling answers at once
+  // even while the browser still holds a chooser or a hung connect open.
+  function runAttempt(onStage,fresh,work){
+    if(attempt)attempt.stop(supersededError());
+    if(link)endLink(link,supersededError());
+    if(fresh)connectLog=[];
+    connectStarted=now(); shownDevice=null;
+    const A={over:false,error:null,link:null,hung:0,bondDrops:0};
+    A.stage=name=>{ if(!A.over&&typeof onStage==='function')try{onStage(name);}catch{} };
+    const stopped=new Promise((_,reject)=>{ A.stop=error=>{ if(A.over)return; A.over=true; A.error=error; logStep('stopped: '+error.message); if(attempt===A)attempt=null; endLink(A.link,error); reject(error); }; });
+    attempt=A;
+    return Promise.race([work(A),stopped]).then(value=>{ A.over=true; return value; },error=>{
+      const failure=isCoded(error)?error:explain(error,null,'connection');
+      if(!A.over){ A.over=true; A.error=failure; logStep('stopped: '+failure.code+': '+failure.message); }
+      if(attempt===A)attempt=null;
+      throw failure;
+    });
+  }
+  function connect({onStage}={}){ return runAttempt(onStage,true,async A=>establish(A,await choose(A))); }
+  function reconnect({onStage}={}){
+    return runAttempt(onStage,!connectLog.length,async A=>{
+      checkBrowser(); logStep('reconnecting without the chooser');
+      let target=remembered;
+      if(!target){ await lookUpGranted(); if(A.over)throw A.error; if(granted.length===1)target=granted[0]; }
+      if(!target)throw puffError('not-connected','Emberwatch does not remember a Puffco yet. Press Connect and choose it.');
+      return establish(A,target);
+    });
+  }
+  // Up to three links for one attempt, and only for faults that pass. A
+  // pairing that was refused or failed is never tried again by itself, because
+  // each try can make the device buzz and enter pairing mode once more.
+  async function establish(A,device){
+    remembered=device; lastModel=modelFromName(device.name);
+    for(let round=0;;round++){
+      if(round){ A.stage('retrying'); logStep('trying again ('+(round+1)+' of 3)'); }
+      // Windows needs a moment between a disconnect and the next connect.
+      await delay(Math.max(round?[400,1200][round-1]:0,Math.min(400,400-(now()-lastTeardown))));
+      if(A.over)throw A.error;
+      if(!round)A.stage('connecting');
+      const L=newLink(device); A.link=link=L;
+      try{ const info=await handshake(A,L); proven.add(device); return info; }
+      catch(raw){
+        // A link that goes after its pairing failed went because of that.
+        let error=explain(raw,L,'setup'); if(error.code==='dropped'&&!L.bonded&&(L.doubt||L.pairingDeclined))error=L.doubt||refusedPairing(L);
+        const bondCut=L.pairing&&!L.bonded&&!proven.has(device);
+        endLink(L,error); if(A.over)throw A.error;
+        if(error.hung)A.hung++;
+        // A link lost during the first bond read is retried once, and only
+        // when it went too quickly for anyone to have answered a prompt.
+        const again=error.transient&&round<2&&A.hung<2&&(!bondCut||(error.code==='dropped'&&L.bondFor<1000&&!A.bondDrops++))&&!(error.code==='not-supported-device'&&round);
+        if(!again){ if(error.code==='not-supported-device')remembered=null; throw error; }
+        logStep('will retry after: '+error.code);
+        if(/no longer in range/i.test(rawText(error.cause)))await advertised(A,device);
+      }
+    }
+  }
+  // Chrome forgets a device it has not heard for a while and then refuses to
+  // connect until it advertises again.
+  async function advertised(A,device){
+    if(typeof device.watchAdvertisements!=='function'||typeof AbortController!=='function')return;
+    const watch=new AbortController(); let heard; const seen=new Promise(resolve=>{heard=resolve;});
+    device.addEventListener('advertisementreceived',heard);
+    try{ logStep('listening for the device'); device.watchAdvertisements({signal:watch.signal}).catch(heard);
+      for(let waited=0;waited<8000&&!A.over;waited+=250)if(await Promise.race([seen.then(()=>true),delay(250)]))break; }catch{}
+    device.removeEventListener?.('advertisementreceived',heard); watch.abort();
+  }
+  async function openLink(L){
+    const {device}=L;
+    // A disconnect of the previous link can be reported late, on the same
+    // device object; it counts only once this link is up and the browser
+    // agrees that it is gone.
+    listen(L,device,'gattserverdisconnected',()=>{ if(L.dead||!L.established||device.gatt.connected)return; endLink(L,droppedError(L),'dropped'); });
+    const server=await within(L,15000,()=>{
+      const opening=device.gatt.connect();
+      // A connect that comes through after everyone has given up would hold
+      // the device where nothing else can reach it.
+      Promise.resolve(opening).then(()=>{ if(L.dead&&link?.device!==device)try{device.gatt.disconnect();}catch{} },()=>{});
+      return opening;
+    },()=>{ logStep('connect: no answer from Windows'); return puffError('unreachable','Could not reach the '+modelOf(L)+'. Wake it, keep it close, and close the Puffco app and any other window that uses it.',{transient:true,hung:true}); })
+      .catch(error=>{ throw explain(error,L,'connect'); });
+    L.established=true; checkConnected(L); logStep('connected');
+    return server;
+  }
+  // Reading the version of the update service is what makes an unbonded device
+  // ask to bond. Until it has bonded it accepts the connection and the reply
+  // subscription and then never answers. Returns the reason when the read
+  // failed in a way that leaves a small chance that commands still work.
+  async function bond(A,L,services){
+    const pick=(service,uuid)=>services.get(service)?.characteristics.find(ch=>ch.uuid.toLowerCase()===uuid);
+    const pup=pick(BOND.pup,BOND.pupVersion), char=pup||pick(BOND.silabs,BOND.silabsVersion);
+    if(!char){ logStep('no PUP or SiLabs service to bond through'); return null; }
+    A.stage('pairing'); L.pairing=true; const began=now(), refusals=[];
+    try{
+      // "Connection already in progress" is Windows with a pairing of this
+      // device already under way: one from its own "new device found" notice,
+      // or one left over. Only that answer is waited out, for about fifteen
+      // seconds. Answers within a fraction of a second every time are the sign
+      // of a pairing that is stuck in Windows.
+      for(const wait of [0,2000,3000,4000,6000]){
+        if(wait){ logStep('waiting '+(wait/1000)+' s for the pairing already under way'); await pause(L,wait); }
+        const asked=now();
+        try{ logStep('bond read ('+(pup?'PUP':'SiLabs')+' version)'); await gatt(L,'bond read',60000,()=>char.readValue(),{retryMs:0}); logStep('bond read answered'); L.bonded=true; return null; }
+        catch(error){
+          if(L.dead)throw L.error;
+          if(error.hung)throw puffError('pairing-timeout','Pairing was not finished in time. Connect again and press Pair when Windows asks.');
+          if(BUSY.test(rawText(error))){ logStep('bond read refused: '+rawText(error)); refusals.push(now()-asked); continue; }
+          const reason=explain(error,L,'pairing');
+          if(reason.code==='dropped'||reason.code==='bluetooth-off')throw reason;
+          if(reason.code.startsWith('pairing')||L.pairingDeclined)throw reason.code.startsWith('pairing')?reason:refusedPairing(L);
+          return refusedPairing(L);
+        }
+      }
+      const busy=explain(new Error('Connection already in progress'),L,'pairing'); busy.stuck=refusals.every(ms=>ms<500); return busy;
+    }finally{ L.bondFor=now()-began; }
+  }
+  const refusedPairing=L=>puffError('pairing-refused','Windows did not finish pairing with the '+modelOf(L)+'. Hold its button until the light flashes blue, connect again and press Pair when Windows asks.');
+  async function handshake(A,L){
+    const server=await openLink(L), services=await discoverServices(L,server);
     const known={[LORAX.service]:'Lorax',[BOND.pup]:'PUP',[BOND.silabs]:'SiLabs',[LEGACY.services[0]]:'legacy',[LEGACY.services[1]]:'legacy'};
     logStep('services: '+([...services.keys()].map(uuid=>known[uuid]||uuid.slice(0,8)).join(', ')||'none'));
-    // (r161) Bond first. A Peak that has never bonded with this computer
-    // accepts the connection and the reply subscription, then never sends a
-    // reply: every Lorax request timed out, every time, on a new Peak Pro
-    // Plasma, while the owner's older Peak, bonded long ago, connected. Reading
-    // the app version (PUP service) or the SiLabs version is what makes the
-    // Peak ask to bond — puff.social does exactly this ("This triggers pairing
-    // on lorax"). One read, here, before the reply channel is opened.
-    const bondChar=services.get(BOND.pup)?.characteristics.find(ch=>ch.uuid.toLowerCase()===BOND.pupVersion)||
-      services.get(BOND.silabs)?.characteristics.find(ch=>ch.uuid.toLowerCase()===BOND.silabsVersion);
-    // (r167) "Connection already in progress" is Windows saying a pairing
-    // with this Peak is already under way: one it began on its own, from Swift
-    // Pair's "new device found" notice when a Peak flashes blue, or one left over
-    // from an earlier attempt. It came back in a tenth of a second on the
-    // owner's Plasma and the attempt gave up. Now the read is tried again
-    // while that pairing runs its course, for up to about fifteen seconds,
-    // and only for that error: a pairing refused or failed is not retried,
-    // so the Peak is not sent back into pairing over and over.
-    if(bondChar){
-      const which=bondChar.uuid.toLowerCase()===BOND.pupVersion?'PUP':'SiLabs';
-      for(let attempt=0,waits=[0,2000,3000,4000,6000];attempt<waits.length;attempt++){
-        if(waits[attempt]){ logStep('waiting '+(waits[attempt]/1000)+' s for the pairing already under way'); await delay(waits[attempt]); }
-        if(!device.gatt.connected)break;
-        try{ logStep('bond read ('+which+' version)'+(attempt?' again':'')); await bondChar.readValue(); logStep('bond read answered'); bondError=''; break; }
-        catch(error){ bondError=String(error?.message||error); logStep('bond read failed: '+bondError+(device.gatt.connected?'':' (and the Peak disconnected)'));
-          if(!/in progress/i.test(bondError))break; }
-      }
-      if(!device.gatt.connected) throw new Error('The Peak dropped the connection while bonding: '+bondError.replace(/\.+$/,'')+'. Hold its button until the light flashes blue, then connect again.');
-    }
-    else logStep('no PUP or SiLabs service to bond through');
-    try {
-      const lorax=services.get(LORAX.service); if(!lorax) throw new Error('Lorax service was not advertised after bonding.');
-      const pick=uuid=>lorax.characteristics.find(ch=>ch.uuid.toLowerCase()===uuid);
-      loraxChars={version:pick(LORAX.version),command:pick(LORAX.command),reply:pick(LORAX.reply),event:pick(LORAX.event)};
-      assertChar(loraxChars.version,'Lorax version'); assertChar(loraxChars.command,'Lorax command'); assertChar(loraxChars.reply,'Lorax reply');
-      // (r172) Both notification channels first, then a moment, then the
-      // version and the first command. Current firmware sends no reply to a
-      // command that arrives before the reply and event subscriptions are both
-      // live (home-assistant-puffco 1.1.22, after the reference client
-      // PuffcoPC; QuickPuff subscribes both and waits 350 ms). Until r172 the
-      // event channel was subscribed after the limits request: the limits went
-      // unanswered, and so did everything after them, which is what the
-      // owner's Plasma did. A Peak with no event channel still connects.
-      await loraxChars.reply.startNotifications(); loraxChars.reply.addEventListener('characteristicvaluechanged',replyHandler);
-      let events=false; if(loraxChars.event)try{await loraxChars.event.startNotifications(); events=true;}catch(error){if(!device?.gatt?.connected)throw error;}
-      logStep(events?'listening for replies and events':'listening for replies; no event channel');
-      await delay(350);
-      const versionValue=await loraxChars.version.readValue();
-      if(versionValue.byteLength!==2) throw new Error('Unexpected Lorax version response.');
-      const loraxVersion=versionValue.getUint16(0,true); if(loraxVersion>255) throw new Error('Unsupported Lorax version '+loraxVersion+'.');
-      logStep('Lorax version '+loraxVersion);
-      // (r161) Limits before the seed, as puff.social and the Puffco app do. A
-      // Peak that will not answer this will not answer the seed either, so its
-      // timeout is the clearer place to stop.
-      try{ await loraxCommand(0x02,new Uint8Array(),null,'limits request',8000); logStep('limits answered'); }catch(error){
-        logStep('limits: '+String(error?.message||error).split('.')[0]);
-        // A Peak that never bonded never answers. Say so, with the bond's own
-        // error, rather than only that the Peak was silent.
-        if(bondError&&/did not answer/.test(String(error?.message||error)))
-          throw new Error(/in progress/i.test(bondError)
-            ?'Windows is still pairing with the Peak somewhere else, so it will not take commands: '+bondError.replace(/\.+$/,'')+'. Close other apps using it (the Puffco app, another Emberwatch or Chrome tab), then pair it once in Windows: Settings, Bluetooth & devices, Add device, Bluetooth, and pick the Peak while its light flashes blue. If it is already listed there, remove it first. Then press Connect here.'
-            :'Windows did not finish pairing with the Peak, so it will not take commands: '+bondError.replace(/\.+$/,'')+'. Hold its button until the light flashes blue, press Connect, and answer Pair if Windows asks. If that keeps failing, pair it once in Windows: Settings, Bluetooth & devices, Add device.');
-        if(!device?.gatt?.connected||/did not answer/.test(String(error?.message||error))) throw error;
-      }
-      // (r172) No sticky prune any more. Opcode 0x27 is the Puffco app's
-      // PRUNE_FILE_HANDLES, a timer for open file handles, and it went here,
-      // before the unlock. Emberwatch opens no handles, all its reads being
-      // short reads; current firmware leaves it unanswered before the unlock
-      // (home-assistant-puffco dropped it for a 15 s stall), and neither
-      // PuffcoPC nor QuickPuff sends it. One less write to the Peak.
-      // PUP is an update service; it is read once above only to start the
-      // bond, never written.
-      if(!device.gatt.connected) throw new Error('The Peak disconnected during control setup. Put it in blue pairing mode and retry once.');
-      await authenticateLorax(); logStep('unlocked'); protocol='Lorax';
-      // (r172) The firmware's letters, for the status report: AW and later
-      // is newer than any firmware puff.social knows. A read, nothing more.
-      try{ const fw=await loraxRead('/p/sys/fw/ver',125); if(fw.length)logStep('firmware '+firmwareName(fw[0]+5)); }catch(error){ logStep('firmware not read: '+String(error?.message||error).split('.')[0]); }
-      await settleNumbers();
-      return {name:device.name||'unnamed device',protocol};
-    } catch(loraxError) {
-      if(services.has(LORAX.service)) throw new Error('Lorax control setup failed: '+loraxError.message);
-      // Older Peak Pros use the original Puff.social (Pikachu) service.
-      const candidates=LEGACY.services;
-      let legacyError=loraxError;
-      for(const uuid of candidates){ try {
-        const legacy=services.get(uuid); if(!legacy) throw new Error('Legacy service was not advertised.'); chars={};
-        for(const ch of legacy.characteristics){ const off=offsetOf(ch.uuid); if(off) chars[off]=ch; }
-        if(!chars[LEGACY.off.seed]) throw new Error('This service is not a compatible legacy Peak Pro service.');
-        const seedValue=await chars[LEGACY.off.seed].readValue(), seed=new Uint8Array(seedValue.buffer.slice(seedValue.byteOffset,seedValue.byteOffset+16));
-        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',cat(base64(LEGACY.key),seed))); await write(chars[LEGACY.off.seed],hash.slice(0,16));
-        protocol='legacy'; return {name:device.name||'unnamed device',protocol};
-      }catch(e){ legacyError=e; } }
-      const found=[...services.keys()].join(', ')||'none';
-      throw new Error('Selected “'+(device.name||'unnamed device')+'” has no supported Peak control service. Services found: '+found+'. '+legacyError.message);
-    }
+    const lorax=services.get(LORAX.service), pick=uuid=>lorax.characteristics.find(ch=>ch.uuid.toLowerCase()===uuid);
+    // Windows can list no services, or half of them, the first time, so this
+    // is worth one more connection before it is final.
+    const unsupported=()=>puffError('not-supported-device','“'+(L.device.name||'That device')+'” has no Puffco controls Emberwatch can use. Press Connect and choose your Peak Pro or Proxy.',{transient:true});
+    if(lorax){
+      L.lorax={version:pick(LORAX.version),command:pick(LORAX.command),reply:pick(LORAX.reply),event:pick(LORAX.event)};
+      if(!L.lorax.command||!L.lorax.reply)throw unsupported();
+    }else if(!LEGACY.services.some(uuid=>services.has(uuid)))throw unsupported();
+    const doubt=L.doubt=await bond(A,L,services);
+    if(lorax)await setUpLorax(A,L,doubt); else await setUpLegacy(A,L,services,unsupported);
+    checkConnected(L); if(A.over)throw A.error;
+    // Live from here on: only now can anything but a read reach the device.
+    L.live=true; lastModel=modelOf(L); if(attempt===A)attempt=null;
+    logStep('ready: '+lastModel); A.stage('connected');
+    return {name:L.device.name||'unnamed device',protocol:L.protocol,model:lastModel};
   }
-  async function legacyRead(off){ const d=await assertChar(chars[off],'legacy').readValue(); return d.byteLength>=4?d.getFloat32(0,true):d.getUint8(0); }
-  // (r175) The Puffco Proxy keeps its numbers as scaled integers where the
-  // Peak Pro keeps float32. Read off the owner's Proxy on 2026-11-11:
-  // temperatures are tenths of a degree C (its four profiles read 2433, 2656,
-  // 2767 and 2850, which are 470, 510, 530 and 545 °F); battery charge is
-  // hundredths of a percent (4189 rising to 4207 on the charger); durations
-  // are 5 ms ticks (/p/app/stat/elap advanced 200 a second, and the profile
-  // durations 8000 and 24000 then read 40 s and 120 s). As float32 those
-  // bytes are tiny denormals, which is why r174 showed 0 °C and 0 %. A float32
-  // that is not zero always has exponent bits and an integer under 2^23 never
-  // does, so the first non-zero value settles the format for the connection.
+  async function setUpLorax(A,L,doubt){
+    A.stage('unlocking');
+    // Both notification channels first, then a moment, then the version and
+    // the first command. Current firmware sends no reply to a command that
+    // arrives before the reply and event subscriptions are both live. A Peak
+    // with no event channel still connects.
+    listen(L,L.lorax.reply,'characteristicvaluechanged',event=>onReply(L,event));
+    try{ await gatt(L,'reply subscription',10000,()=>L.lorax.reply.startNotifications()); }catch(error){ throw L.dead?L.error:doubt||setupFault(error,L,'reply subscription'); }
+    let events=false;
+    if(L.lorax.event)try{ await gatt(L,'event subscription',10000,()=>L.lorax.event.startNotifications()); events=true; }catch(error){ if(L.dead)throw L.error; logStep('event subscription: '+rawText(error)); }
+    logStep(events?'listening for replies and events':'listening for replies; no event channel');
+    await pause(L,350);
+    if(L.lorax.version)try{
+      const value=await gatt(L,'Lorax version',5000,()=>L.lorax.version.readValue()), version=value.byteLength===2?value.getUint16(0,true):-1;
+      logStep(version<0?'Lorax version not understood ('+value.byteLength+' bytes)':'Lorax version '+version);
+      if(version>255)throw puffError('not-supported-device','This Puffco speaks a newer language than Emberwatch knows (version '+version+').');
+    }catch(error){ if(L.dead)throw L.error; if(error.code==='not-supported-device')throw error; logStep('Lorax version not read: '+rawText(error)); }
+    // Limits before the seed, as puff.social and the Puffco app do. A device
+    // that does not answer this will not answer the seed either. It is asked
+    // twice: a command that arrives a moment before the subscriptions are live
+    // is dropped by the device.
+    for(let round=0;;round++){
+      try{ await loraxCommand(L,0x02,new Uint8Array(),{label:'limits request',timeoutMs:4000}); logStep('limits answered'); break; }
+      catch(error){
+        if(L.dead)throw L.error;
+        if(!error.unanswered)break;
+        if(round||!error.wrote||doubt)throw doubt||silentError(L);
+      }
+    }
+    await authenticateLorax(L); logStep('unlocked'); L.protocol='Lorax';
+    A.stage('reading');
+    // The firmware's letters, for the status report. A read, nothing more.
+    try{ const fw=await loraxRead(L,'/p/sys/fw/ver',125); if(fw.length)logStep('firmware '+firmwareName(fw[0]+5)); }catch(error){ if(L.dead)throw L.error; logStep('firmware not read: '+error.code); }
+    await settleNumbers(L);
+  }
+  // Older Peaks use the original (Pikachu) service.
+  async function setUpLegacy(A,L,services,unsupported){
+    A.stage('unlocking');
+    for(const uuid of LEGACY.services){
+      const chars={}; for(const ch of services.get(uuid)?.characteristics||[]){ const off=offsetOf(ch.uuid); if(off)chars[off]=ch; }
+      const seedChar=chars[LEGACY.off.seed]; if(!seedChar)continue;
+      try{
+        const value=await gatt(L,'legacy seed',8000,()=>seedChar.readValue()), seed=new Uint8Array(value.buffer.slice(value.byteOffset,value.byteOffset+16));
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',cat(base64(LEGACY.key),seed)));
+        await gatt(L,'legacy unlock',8000,()=>write(seedChar,hash.slice(0,16)));
+        L.chars=chars; L.protocol='legacy'; return;
+      }catch(error){ throw explain(error,L,'legacy unlock'); }
+    }
+    throw unsupported();
+  }
+  // The link a public call works on. A call keeps the link it began with
+  // through all its steps, so half of a change never lands on another one.
+  function liveLink(){ if(link?.live&&!link.dead)return link; throw puffError('not-connected','No Puffco is connected. Press Connect first.'); }
+  const onLink=work=>async(...args)=>{ const L=liveLink(); try{ return await work(L,...args); }catch(error){ throw isCoded(error)?error:explain(error,L); } };
+  function legacyChar(L,off){ const ch=L.chars[off]; if(!ch)throw puffError('not-sent','This older Puffco does not offer that.'); return ch; }
+  async function legacyRead(L,off){ const ch=legacyChar(L,off),d=await gatt(L,'legacy read',5000,()=>ch.readValue()); return d.byteLength>=4?d.getFloat32(0,true):d.getUint8(0); }
+  // The Puffco Proxy keeps its numbers as scaled integers where the Peak Pro
+  // keeps float32. Read off a real Proxy: temperatures are tenths of a degree
+  // C (its four profiles read 2433, 2656, 2767 and 2850, which are 470, 510,
+  // 530 and 545 °F); battery charge is hundredths of a percent (4189 rising to
+  // 4207 on the charger); durations are 5 ms ticks (/p/app/stat/elap advanced
+  // 200 a second, and the profile durations 8000 and 24000 then read 40 s and
+  // 120 s). A float32 that is not zero always has exponent bits and an integer
+  // under 2^23 never does, so the first non-zero value settles the format for
+  // the connection.
   function formatOf(d){ if(!(d instanceof Uint8Array)||d.byteLength!==4)return ''; const n=new DataView(d.buffer,d.byteOffset,4).getUint32(0,true); return !n?'':(n&0x7f800000)?'float':'integer'; }
-  async function readNumber(path,scale,isFresh=null){
-    const d=await loraxRead(path,4,0,isFresh);
-    if(!(d instanceof Uint8Array)||d.byteLength!==4)throw new Error('Peak Pro returned an incomplete '+path+' value.');
-    if(!numberFormat){ const seen=formatOf(d); if(seen){ numberFormat=seen; logStep('numbers: '+(seen==='float'?'float32, as a Peak Pro':'scaled integers, as a Proxy')+' (settled by '+path+')'); } }
+  const unreadable=L=>puffError('rejected',the(L)+' gave a value Emberwatch cannot read.',{malformed:true});
+  async function readNumber(L,path,scale,isFresh=null){
+    const d=await loraxRead(L,path,4,0,isFresh);
+    if(!(d instanceof Uint8Array)||d.byteLength!==4)throw unreadable(L);
+    if(!L.numberFormat){ const seen=formatOf(d); if(seen){ L.numberFormat=seen; lastModel=modelOf(L); logStep('numbers: '+(seen==='float'?'float32, as a Peak Pro':'scaled integers, as a Proxy')+' (settled by '+path+')'); } }
     const view=new DataView(d.buffer,d.byteOffset,4);
-    if(numberFormat==='integer'){ const raw=view.getInt32(0,true); return {value:raw/scale,raw,integer:true}; }
-    const value=view.getFloat32(0,true); if(!Number.isFinite(value))throw new Error('Peak Pro returned an invalid '+path+' value.'); return {value,raw:value,integer:false};
+    if(L.numberFormat==='integer'){ const raw=view.getInt32(0,true); return {value:raw/scale,raw,integer:true}; }
+    const value=view.getFloat32(0,true); if(!Number.isFinite(value))throw unreadable(L); return {value,raw:value,integer:false};
   }
-  const readValue=async(path,scale,isFresh=null)=>(await readNumber(path,scale,isFresh)).value;
-  // (r176) The inverse, for the controls (readFloat's callers moved to
-  // readValue): float32 for a Peak Pro, the scaled integer for a Proxy.
-  // Writing back a value read with the same scale gives the same bytes, so
-  // saving an unchanged setting changes nothing.
-  function encodeNumber(value,scale){ if(numberFormat!=='integer')return f32(value); const out=new Uint8Array(4); new DataView(out.buffer).setInt32(0,Math.round(value*scale),true); return out; }
-  // (r175) Settles the number format and finds the heater, by reads alone,
-  // right after the unlock. The Peak Pro reports its heater at /p/htr/temp;
-  // the Proxy refuses that path (Lorax code 2) and answers /p/app/htr/temp.
-  async function settleNumbers(){
-    for(const path of ['/p/app/thc/time','/p/bat/soc']){ if(numberFormat)break; try{ await readNumber(path,1); }catch(error){ logStep('number check '+path+': '+String(error?.message||error).split('.')[0]); } }
-    if(!numberFormat)logStep('numbers not settled yet; the controls stay off until a reading settles them');
-    let heater='/p/htr/temp';
-    try{ await loraxRead(heater,4); }
-    catch(error){ if(/\(Lorax code 2\)/.test(String(error?.message||error))){ heater='/p/app/htr/temp'; try{ await loraxRead(heater,4); }catch{ heater=''; } } }
-    heaterPath=heater; logStep('heater: '+(heater||'not reported'));
+  const readValue=async(L,path,scale)=>(await readNumber(L,path,scale)).value;
+  // The inverse, for the controls: float32 for a Peak Pro, the scaled integer
+  // for a Proxy. Writing back a value read with the same scale gives the same
+  // bytes, so saving an unchanged setting changes nothing.
+  function encodeNumber(L,value,scale){ if(L.numberFormat!=='integer')return f32(value); const out=new Uint8Array(4); new DataView(out.buffer).setInt32(0,Math.round(value*scale),true); return out; }
+  // Settles the number format and finds the heater, by reads alone, right
+  // after the unlock. The Peak Pro reports its heater at /p/htr/temp; the Proxy
+  // refuses that path (Lorax code 2) and answers /p/app/htr/temp.
+  async function settleNumbers(L){
+    for(const path of ['/p/app/thc/time','/p/bat/soc']){ if(L.numberFormat)break; try{ await readNumber(L,path,1); }catch(error){ if(L.dead)throw L.error; logStep('number check '+path+': '+error.code); } }
+    if(!L.numberFormat)logStep('numbers not settled yet; the controls stay off until a reading settles them');
+    let heater=''; const heaters=['/p/htr/temp','/p/app/htr/temp'];
+    for(const path of heaters){ try{ await loraxRead(L,path,4); heater=path; break; }
+      catch(error){ if(L.dead)throw L.error; if(error.lorax!==2){ heater=heaters[L.numberFormat==='integer'?1:0]; break; } } }
+    L.heaterPath=heater; logStep('heater: '+(heater||'not reported'));
   }
-  function batteryPercentSample(raw,scale='percent'){const value=Number(raw);if(!Number.isFinite(value)||value<0||value>100.5)throw new Error('Peak Pro returned an unsupported battery state of charge.');return{raw:value,percent:Math.max(0,Math.min(100,value)),scale};}
-  async function loraxReadAll(path,max=640){ const chunks=[]; let offset=0; while(offset<max){ const want=Math.min(125,max-offset),part=await loraxRead(path,want,offset); if(!part.length)break; chunks.push(part); offset+=part.length; if(part.length<want)break; } return cat(...chunks); }
+  function batteryPercentSample(L,raw,scale='percent'){const value=Number(raw);if(!Number.isFinite(value)||value<0||value>100.5)throw unreadable(L);return{raw:value,percent:Math.max(0,Math.min(100,value)),scale};}
+  async function loraxReadAll(L,path,max=640){ const chunks=[]; let offset=0; while(offset<max){ const want=Math.min(125,max-offset),part=await loraxRead(L,path,want,offset); if(!part.length)break; chunks.push(part); offset+=part.length; if(part.length<want)break; } return cat(...chunks); }
   // The active-light profile is CBOR. This focused decoder handles the simple
   // maps, arrays, text, byte strings, and float values that Puffco profiles use.
   function decodeCbor(bytesValue){ const bytesValueView=new DataView(bytesValue.buffer,bytesValue.byteOffset,bytesValue.byteLength); let at=0;
@@ -81941,71 +82188,144 @@ const PUFF=(function(){
   // after connect — that surfaced as a scary error before the user had touched
   // anything, and cleared itself once any other read happened. Retry quietly
   // before treating it as a real fault.
-  async function currentProfile(){ let profile=null;
-    for(let attempt=0;attempt<3;attempt++){
-      const d=await loraxRead('/p/app/hcs',1); profile=new DataView(d.buffer,d.byteOffset,d.byteLength).getInt8(0); lastProfileSlotRaw=profile+' (len '+d.byteLength+', attempt '+(attempt+1)+')';
+  async function currentProfile(L){
+    for(let round=0;round<3;round++){
+      const d=await loraxRead(L,'/p/app/hcs',1), profile=d.length?new DataView(d.buffer,d.byteOffset,d.byteLength).getInt8(0):-1; lastProfileSlotRaw=profile+' (len '+d.byteLength+', attempt '+(round+1)+')';
       if(profile>=0&&profile<=24)return profile;
-      await delay(160); }
-    throw new Error('Peak Pro returned an invalid heat-profile slot.');
+      await pause(L,160); }
+    throw unreadable(L);
   }
-  async function writeProfileTemp(profile,celsius){
-    await loraxWrite('/u/app/hc/'+profile+'/temp',encodeNumber(celsius,10));
-    // Verify storage before telling the player the profile changed. Earlier
-    // revisions only trusted the write acknowledgement, which hid a failed
-    // profile update on some Peak firmware.
-    const saved=await readValue('/u/app/hc/'+profile+'/temp',10);
-    if(!Number.isFinite(saved)||Math.abs(saved-celsius)>.75) throw new Error('Peak Pro did not save the requested profile temperature.');
-    return saved;
+  const notSaved=(L,what)=>puffError('rejected',the(L)+' did not keep the '+what+'. Try again.');
+  const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<=.75;
+  // 302 to 599 °F, and 15 to 120 seconds, whoever asks.
+  function checkTemperature(celsius){ if(typeof celsius!=='number'||!(celsius>=149.99&&celsius<=315.01))throw puffError('range','Choose a temperature from 302 to 599 °F (150 to 315 °C).'); return Math.max(150,Math.min(315,celsius)); }
+  function checkDuration(seconds){ if(typeof seconds!=='number'||!(seconds>=15&&seconds<=120))throw puffError('range','Choose a session duration from 15 to 120 seconds.'); return seconds; }
+  async function writeProfileTemp(L,profile,celsius){
+    const path='/u/app/hc/'+profile+'/temp';
+    await loraxWrite(L,path,encodeNumber(L,celsius,10));
+    // Verify storage before telling the player the profile changed. A write
+    // acknowledgement alone hid a failed profile update on some Peak firmware.
+    if(!near(await readValue(L,path,10),celsius))throw notSaved(L,'new temperature');
   }
-  async function writeSessionTime(seconds){
+  async function appliedTemp(L,celsius){ await pause(L,90); const effective=await readValue(L,'/p/app/thc/temp',10); if(!near(effective,celsius))throw notSaved(L,'new temperature'); return effective; }
+  async function setTemp(L,celsius){
+    const c=checkTemperature(celsius);
+    if(L.protocol!=='Lorax'){ const ch=legacyChar(L,LEGACY.off.tempCmd); await gatt(L,'legacy temperature',5000,()=>write(ch,f32(c))); return c; }
+    await writeProfileTemp(L,await currentProfile(L),c); return appliedTemp(L,c);
+  }
+  async function activateProfile(L,profile,celsius){
+    if(L.protocol!=='Lorax')return setTemp(L,celsius);
+    if(!Number.isInteger(profile)||profile<0||profile>3)throw puffError('range','Choose heat profile 1, 2, 3 or 4.');
+    const c=checkTemperature(celsius);
+    await writeProfileTemp(L,profile,c); await loraxWrite(L,'/p/app/hcs',Uint8Array.of(profile)); await pause(L,90);
+    if(await currentProfile(L)!==profile)throw notSaved(L,'heat profile');
+    return appliedTemp(L,c);
+  }
+  async function setSessionTime(L,seconds){
+    if(L.protocol!=='Lorax')throw puffError('not-sent','This older Puffco does not take a session duration from Emberwatch.');
+    checkDuration(seconds);
     // Save the selected profile as well as the currently active heat cycle.
     // Writing only the /p (present) value made a duration look accepted but
     // disappear when the Peak resolved the profile for the next cycle.
-    const profile=await currentProfile(),profilePath='/u/app/hc/'+profile+'/time';
-    await loraxWrite(profilePath,encodeNumber(seconds,200)); await delay(70);
-    const stored=await readValue(profilePath,200);
-    if(!Number.isFinite(stored)||Math.abs(stored-seconds)>.75)throw new Error('Peak Pro did not save the requested profile duration.');
-    await loraxWrite('/p/app/thc/time',encodeNumber(seconds,200)); await delay(120);
-    const saved=await readValue('/p/app/thc/time',200);
-    if(!Number.isFinite(saved)||Math.abs(saved-seconds)>.75)throw new Error('Peak Pro did not apply the requested session duration.');
+    const path='/u/app/hc/'+await currentProfile(L)+'/time';
+    await loraxWrite(L,path,encodeNumber(L,seconds,200)); await pause(L,70);
+    if(!near(await readValue(L,path,200),seconds))throw notSaved(L,'session duration');
+    await loraxWrite(L,'/p/app/thc/time',encodeNumber(L,seconds,200)); await pause(L,120);
+    const saved=await readValue(L,'/p/app/thc/time',200);
+    if(!near(saved,seconds))throw notSaved(L,'session duration');
     return saved;
   }
-  async function writeProfileColor(profile,rgb){
+  async function setProfileRgb(L,rgb){
+    if(L.protocol!=='Lorax')throw puffError('not-sent','This older Puffco does not take a light color from Emberwatch.');
+    if(L.numberFormat==='integer')throw puffError('not-sent','The Proxy keeps its light in a different layout from the Peak Pro, so Emberwatch does not write it. Nothing was sent.');
+    if(!Array.isArray(rgb)||rgb.length!==3||rgb.some(value=>!Number.isFinite(value)))throw puffError('range','Choose a valid RGB color.');
     const color=rgb.map(value=>Math.max(0,Math.min(255,Math.round(value))));
-    const payload=encodeCbor({lamp:{name:'solid',param:{color:Uint8Array.from(color)}}});
-    await loraxWrite('/u/app/hc/'+profile+'/colr',payload); await delay(120);
-    const saved=await profilePalette(await loraxReadAll('/p/app/thc/colr'));
-    if(!saved.palette.some(item=>item.length===3&&item.every((value,index)=>value===color[index])))throw new Error('Peak Pro did not apply the requested profile light color.');
+    const profile=await currentProfile(L);
+    await loraxWrite(L,'/u/app/hc/'+profile+'/colr',encodeCbor({lamp:{name:'solid',param:{color:Uint8Array.from(color)}}})); await pause(L,120);
+    const saved=await profileRgb(L);
+    if(!saved.palette.some(item=>item.length===3&&item.every((value,index)=>value===color[index])))throw notSaved(L,'light color');
     return saved;
   }
+  async function profileRgb(L){
+    if(L.protocol!=='Lorax')return null; const raw=await loraxReadAll(L,'/p/app/thc/colr');
+    try{ return profilePalette(raw); }catch(error){ throw Object.assign(unreadable(L),{cause:error}); }
+  }
+  // ---- heat ---------------------------------------------------------------
+  // A heat or a boost goes out once, for one press, within two seconds of it,
+  // or not at all. It is never sent again: not after a timeout, a refusal or a
+  // reconnect. When its fate is unknown the player is told to look.
+  const HEAT_WINDOW=2000;
+  const lateError=L=>puffError('not-sent','Nothing was sent: the '+modelOf(L)+' was busy too long after your press. Press again.');
+  const MODES={Lorax:{heat:7,boost:9,sleep:1},legacy:{heat:7,sleep:1}};
+  async function sendMode(L,name,{press=false,pressedAt}={}){
+    if(name==='idle')return stopHeat(L);
+    const command=Object.hasOwn(MODES[L.protocol],name)?MODES[L.protocol][name]:undefined, heat=name==='heat'||name==='boost';
+    if(command===undefined)throw puffError('not-sent',name==='boost'?'This older Puffco cannot be boosted from Emberwatch.':'Emberwatch does not know that action, so nothing was sent.');
+    if(heat&&press!==true)throw puffError('not-sent','Heat starts only from your own press. Nothing was sent.');
+    if(L.protocol==='Lorax'&&!L.numberFormat)throw puffError('format-unknown','Emberwatch has not yet read how this Puffco stores its numbers, so nothing was sent. Wait a moment for a reading and try again.');
+    const at=Number.isFinite(pressedAt)?Math.min(pressedAt,now()):now(); let started=false;
+    const before=()=>{ if(heat){ if(now()-at>HEAT_WINDOW)throw lateError(L); if(at<L.stoppedAt)throw stoppedFirst(); } started=true; };
+    const options={heat,before,...(heat?{retryMs:0,expires:Math.max(1,HEAT_WINDOW-(now()-at))}:{})};
+    const send=()=>{
+      if(L.protocol==='Lorax')return loraxCommand(L,0x11,writeBody('/p/app/mc',Uint8Array.of(command)),{...options,label:name,timeoutMs:3000});
+      const ch=legacyChar(L,LEGACY.off.mode); return gatt(L,name,3000,()=>write(ch,f32(command)),options);
+    };
+    if(!heat){ await send(); return; }
+    try{ await send(); }catch(raw){
+      const error=explain(raw,L,name);
+      if(error.code==='rejected'||(!started&&['not-sent','superseded'].includes(error.code)))throw error;
+      // Never begun, or turned away by the browser with "in progress": it did
+      // not leave the PC.
+      if(!started||error.code==='gatt-busy'||error.code==='not-supported-device')throw puffError('not-sent','Nothing was sent to the '+modelOf(L)+'. Press again when it is connected.',{cause:error});
+      throw puffError('unconfirmed',the(L)+' did not confirm the '+(name==='boost'?'boost':'heat')+'. Look at the device: it may be heating. Its own button stops it.',{cause:error});
+    }
+  }
+  const stoppedFirst=()=>puffError('superseded','Stop was pressed, so the heat that was waiting was not sent.');
+  // Stop goes ahead of everything queued, cancels a heat that has not gone out
+  // yet, and unlike a heat it is safe to repeat, so an unanswered one is sent
+  // once more.
+  async function stopHeat(L){
+    L.stoppedAt=now();
+    for(const job of L.queue.filter(waiting=>waiting.heat)){ L.queue.splice(L.queue.indexOf(job),1); clearTimeout(job.timer); job.reject(stoppedFirst()); }
+    const send=()=>{
+      if(L.protocol==='Lorax')return loraxCommand(L,0x11,writeBody('/p/app/mc',Uint8Array.of(8)),{label:'stop',timeoutMs:2000,retryMs:1800,urgent:true});
+      const ch=legacyChar(L,LEGACY.off.mode); return gatt(L,'stop',2000,()=>write(ch,f32(2)),{urgent:true,retryMs:1800});
+    };
+    for(let round=0;;round++){ try{ await send(); return; }catch(raw){
+      const error=explain(raw,L,'stop');
+      if(error.code==='rejected')throw error;
+      if(round||L.dead)throw puffError('unconfirmed',the(L)+' did not confirm the stop. Look at the device and use its own button.',{cause:error});
+    } }
+  }
+  function disconnect(){ if(attempt)attempt.stop(supersededError()); endLink(link,puffError('not-connected','The Puffco was disconnected.')); shownDevice=null; }
+  lookUpGranted();
   return {
-    connect, get connected(){return !!(device&&device.gatt&&device.gatt.connected);}, get device(){return device;}, get protocol(){return protocol;}, get lastProfileSlotRaw(){return lastProfileSlotRaw;}, get connectLog(){return connectLog.slice();}, notePairing,
-    // (r175) readOnly: a Lorax device whose number format is not yet known
-    // (r175 counted a Proxy too; r176 writes to it). The panel keeps its
-    // controls off meanwhile, and loraxWrite refuses regardless.
-    get numberFormat(){return numberFormat;}, get heaterPath(){return heaterPath;}, get readOnly(){return protocol==='Lorax'&&!numberFormat;},
-    disconnect(){ const selected=device; protocol='';chars={};loraxChars=null;numberFormat='';heaterPath='';flushPending('Peak Pro disconnected.'); try{if(selected?.gatt?.connected)selected.gatt.disconnect();}catch{} if(device===selected)device=null; },
+    connect, reconnect,
+    cancelConnect(){ if(!attempt)return false; attempt.stop(supersededError()); return true; },
+    get connecting(){return !!attempt;}, get canReconnect(){return !!remembered||granted.length===1;},
+    get onDrop(){return dropped;}, set onDrop(callback){dropped=typeof callback==='function'?callback:null;},
+    get connected(){return !!(link?.live&&link.device.gatt.connected);}, get device(){return link?.device||shownDevice;}, get protocol(){return link?.protocol||'';}, get model(){return link?modelOf(link):lastModel;},
+    get lastProfileSlotRaw(){return lastProfileSlotRaw;}, get connectLog(){return connectLog.slice();}, notePairing,
+    // readOnly: a Lorax device whose number format is not yet known. The panel
+    // keeps its controls off meanwhile, and loraxWrite refuses regardless.
+    get numberFormat(){return link?.numberFormat||'';}, get heaterPath(){return link?.heaterPath||'';}, get readOnly(){return link?.protocol==='Lorax'&&!link.numberFormat;},
+    disconnect,
+    // The permission goes too, so a reload does not bring the device back.
+    forget(){ disconnect(); const old=remembered||(granted.length===1?granted[0]:null); remembered=null; granted=[]; lastModel='Puffco'; try{ if(typeof old?.forget==='function')Promise.resolve(old.forget()).catch(()=>{}); }catch{} },
     // Puff Social distinguishes battery state-of-charge (/p/bat/soc) from
-    // capacity (/p/bat/cap). Only SOC is a player-facing percentage.
-    // (r175) The scales apply only to a device that stores integers (readNumber).
-    async battery(isFresh=null){if(typeof isFresh==='function'&&!isFresh())throw new Error('Background Peak read was superseded.');if(protocol!=='Lorax')return batteryPercentSample(await legacyRead(LEGACY.off.battery),'legacy percent');const reading=await readNumber('/p/bat/soc',100,isFresh),sample=batteryPercentSample(reading.value,reading.integer?'soc, integer ÷100':'soc');if(reading.integer)sample.raw=reading.raw;return sample;},
-    temp:()=>protocol==='Lorax'?readValue('/p/app/thc/temp',10):legacyRead(LEGACY.off.temp),
-    heaterTemp:()=>protocol!=='Lorax'?Promise.resolve(null):heaterPath?readValue(heaterPath,10):Promise.resolve(NaN),
-    sessionTime:()=>protocol==='Lorax'?readValue('/p/app/thc/time',200):Promise.resolve(null),
-    async profileRgb(){ if(protocol!=='Lorax')return null; return profilePalette(await loraxReadAll('/p/app/thc/colr')); },
-    state:async()=>{ if(protocol!=='Lorax') return legacyRead(LEGACY.off.state); const d=await loraxRead('/p/app/stat/id',1); return d[0]; },
-    activeProfile:()=>protocol==='Lorax'?currentProfile():Promise.resolve(null),
-    async setTemp(c){ if(protocol==='Lorax'){ const profile=await currentProfile(); await writeProfileTemp(profile,c); await delay(90); const effective=await readValue('/p/app/thc/temp',10); if(!Number.isFinite(effective)||Math.abs(effective-c)>.75) throw new Error('Peak Pro saved the profile but did not apply its target temperature.'); return effective; } await write(assertChar(chars[LEGACY.off.tempCmd],'temperature'),f32(c)); return c; },
-    async activateProfile(profile,celsius){
-      if(protocol!=='Lorax') return this.setTemp(celsius);
-      if(!Number.isInteger(profile)||profile<0||profile>3) throw new Error('This control deck supports Peak Pro profile slots 1–4.');
-      await writeProfileTemp(profile,celsius); await loraxWrite('/p/app/hcs',Uint8Array.of(profile)); await delay(90);
-      if(await currentProfile()!==profile) throw new Error('Peak Pro did not switch to that heat profile.');
-      const effective=await readValue('/p/app/thc/temp',10); if(!Number.isFinite(effective)||Math.abs(effective-celsius)>.75) throw new Error('Peak Pro switched profiles but did not apply that profile temperature.'); return effective;
-    },
-    async setSessionTime(seconds){ if(protocol!=='Lorax')throw new Error('Session duration control requires a Lorax Peak Pro.'); if(!Number.isFinite(seconds)||seconds<15||seconds>120)throw new Error('Choose a session duration from 15 to 120 seconds.'); return writeSessionTime(seconds); },
-    async setProfileRgb(rgb){ if(protocol!=='Lorax')throw new Error('Profile light control requires a Lorax Peak Pro.'); if(numberFormat==='integer')throw new Error('The Proxy keeps its light in a different layout from the Peak Pro, so Emberwatch does not write it yet. Nothing was sent.'); if(!Array.isArray(rgb)||rgb.length!==3||rgb.some(value=>!Number.isFinite(value)))throw new Error('Choose a valid RGB color.'); return writeProfileColor(await currentProfile(),rgb); },
-    async mode(name){ if(protocol==='Lorax'){ const command={heat:7,boost:9,idle:8,sleep:1}[name]; if(command===undefined)throw new Error('Unknown Peak Pro mode.'); await loraxWrite('/p/app/mc',Uint8Array.of(command)); } else { const command={heat:7,idle:2,sleep:1}[name]; if(command===undefined)throw new Error('That action requires a Lorax Peak Pro.'); await write(assertChar(chars[LEGACY.off.mode],'mode'),f32(command)); } }
+    // capacity (/p/bat/cap). Only SOC is a player-facing percentage. The scales
+    // apply only to a device that stores integers.
+    battery:onLink(async(L,isFresh=null)=>{if(typeof isFresh==='function'&&!isFresh())throw puffError('superseded','This reading was no longer needed.');if(L.protocol!=='Lorax')return batteryPercentSample(L,await legacyRead(L,LEGACY.off.battery),'legacy percent');const reading=await readNumber(L,'/p/bat/soc',100,isFresh),sample=batteryPercentSample(L,reading.value,reading.integer?'soc, integer ÷100':'soc');if(reading.integer)sample.raw=reading.raw;return sample;}),
+    temp:onLink(L=>L.protocol==='Lorax'?readValue(L,'/p/app/thc/temp',10):legacyRead(L,LEGACY.off.temp)),
+    heaterTemp:onLink(L=>L.protocol!=='Lorax'?null:L.heaterPath?readValue(L,L.heaterPath,10):NaN),
+    sessionTime:onLink(L=>L.protocol==='Lorax'?readValue(L,'/p/app/thc/time',200):null),
+    profileRgb:onLink(profileRgb),
+    state:onLink(async L=>{ if(L.protocol!=='Lorax')return legacyRead(L,LEGACY.off.state); const d=await loraxRead(L,'/p/app/stat/id',1); if(!d.length)throw unreadable(L); return d[0]; }),
+    activeProfile:onLink(L=>L.protocol==='Lorax'?currentProfile(L):null),
+    setTemp:onLink(setTemp), activateProfile:onLink(activateProfile), setSessionTime:onLink(setSessionTime), setProfileRgb:onLink(setProfileRgb),
+    // heat and boost need {press:true}; pressedAt (event.timeStamp) makes the
+    // two seconds count from the press itself.
+    mode:onLink(sendMode), stop:onLink(stopHeat)
   };
 })();
 
