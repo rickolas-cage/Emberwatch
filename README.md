@@ -48,6 +48,26 @@ Every time a revision is sealed, its release appears here on its own: run
 `node releases/build-notes.js` and push, and the workflow publishes the tag,
 the release, its notes and the installer.
 
+## Save slots
+
+Open **Save slots** from the title screen or **Settings → World**. Your
+existing game is Slot 1. Each of the four slots has its own city, life,
+resident memories and wilderness progress. The strain journal, grow archive,
+device preferences, sound and controls are shared.
+
+- **New game** starts a fresh city in an empty slot. Choose **Begin a life
+  there** on the title screen for the life campaign.
+- **Save now** updates the active slot. **Copy current** makes an independent
+  copy in an empty slot and keeps you in the original.
+- **Load** saves the current slot and reloads the selected city. A valid
+  saved street position is restored. Pocket rooms resume at the doorstep.
+- **Rename** gives a slot a label. **Erase** asks for confirmation and
+  permanently clears just that slot. Erasing the active slot opens a fresh city.
+
+Saves stay in this browser profile on this site. The desktop app and other
+browsers have separate saves. Close older game tabs before switching slots.
+Copies share the same browser storage and will also be lost if you clear it.
+
 ## What is in it
 
 - **Vaneth** — six districts and 98 authored buildings within the wall, the

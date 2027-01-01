@@ -5,6 +5,7 @@
 let S=null, W=null;
 L.BILL=900;
 L.KEY='emberwatch.life.v1';
+const lifeStorage=()=>globalThis.EMBER?.slotStorage||localStorage;
 L.hooks={say:()=>{},log:()=>{},changed:()=>{},sound:()=>{}};
 // Where a part of the life layer adds itself: what a new life starts with, and
 // what to do every morning, at every bell, on a death.
@@ -30,7 +31,7 @@ L.newLife=(seed,heir)=>{
   L.note('You died on the north road, in the rain, and the Cold Assay brought you back. They have sent the bill: '+L.BILL+' cinders, first reckoning on day 5.');
   return S;
 };
-L.save=()=>{ if(!S)return; try{ localStorage.setItem(L.KEY,JSON.stringify(S)); }catch{} };
+L.save=()=>{ if(!S)return; try{ lifeStorage().setItem(L.KEY,JSON.stringify(S)); return true; }catch{return false;} };
 // A save that was cut off, edited, or written before something existed is made
 // whole against a life of the same seed: what is missing or no longer makes sense
 // comes from there, and everything else stays as it was left.
@@ -41,9 +42,9 @@ L.mend=raw=>{ L.newLife(Number.isFinite(raw.seed)?raw.seed:1,Number.isFinite(raw
   s.coin=Math.max(0,Math.round(s.coin)); s.day=Math.max(1,Math.round(s.day)); s.watch=L.clamp(Math.round(s.watch),0,3); const real=(id,n)=>!!L.item(id)&&n>0; tidy(s.sat,real); tidy(s.stash,real); for(const m of [s.heat,s.standing,s.age,s.scrip,s.mk.x])tidy(m);
   for(const k of ['jobs','crew','carts','beetles'])s[k]=s[k].filter(plain); s.jobs=s.jobs.filter(j=>j.kind&&j.title); s.log=s.log.filter(q=>q&&typeof q.m==='string'); s.rumours=s.rumours.filter(q=>q!==null);
   const door=k=>!W||!W.door||!!W.door(k); for(const k in s.deeds){ if(!plain(s.deeds[k])||!door(k)){ delete s.deeds[k]; continue; } if(s.deeds[k].stash)tidy(s.deeds[k].stash,real); } if(s.home&&!s.deeds[s.home])s.home=null; s.jobs=s.jobs.filter(j=>!j.door||door(j.door)); return s; };
-L.load=()=>{ let raw=null; try{ raw=JSON.parse(localStorage.getItem(L.KEY)||'null'); }catch{} if(!plain(raw)||raw.v!==1||!plain(raw.sat)||!plain(raw.mk))return false;
+L.load=()=>{ let raw=null; try{ raw=JSON.parse(lifeStorage().getItem(L.KEY)||'null'); }catch{} if(!plain(raw)||raw.v!==1||!plain(raw.sat)||!plain(raw.mk))return false;
   try{ L.mend(raw); L.grow(); return true; }catch(e){ console.error(e); S=null; return false; } };
-L.wipe=()=>{ S=null; try{ localStorage.removeItem(L.KEY); }catch{} };
+L.wipe=()=>{ S=null; try{ lifeStorage().removeItem(L.KEY); }catch{} };
 L.say=(m,ms)=>L.hooks.say(m,ms);
 L.note=m=>{ S.log.unshift({d:S.day,m}); if(S.log.length>60)S.log.length=60; L.hooks.log(m); };
 L.chance=(...k)=>L.unit(S.seed,...k);

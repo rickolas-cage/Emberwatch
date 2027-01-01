@@ -190,6 +190,12 @@
 <button id="interactAltBtn" type="button" style="visibility:hidden">TALK</button>
 <div id="drop">drop a .glb to add it as scenery</div>
 <button id="gear" title="Open menu (M)">☰ menu <kbd>M</kbd></button>
+<dialog id="slotDialog" aria-labelledby="slotTitle">
+  <header><h2 id="slotTitle">Save slots</h2><button id="slotClose" aria-label="Close save slots" autofocus>×</button></header>
+  <p>Each slot keeps its own city and life. Your journal and device settings are shared on this browser.</p>
+  <div id="slotList"></div>
+  <div id="slotStatus" role="status"></div>
+</dialog>
 <div id="settings" role="dialog" aria-modal="true" aria-label="Game settings" aria-hidden="true">
   <button id="settingsClose" class="panel-close" type="button" aria-label="Close settings">×</button>
   <h4>Music</h4>
@@ -201,6 +207,7 @@
   <div class="row"><button class="btn active" id="soundBtn" style="flex:1" title="The bells, wind, rain, footsteps">🔔 world sound · on</button></div>
   <div class="row"><span style="font-size:11px;opacity:.6">vol</span><input id="soundVol" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="World sound volume"></div>
   <div class="sep"></div><h4>World</h4>
+  <div class="row"><button class="btn" id="slotsBtn" style="flex:1">Save slots</button></div>
   <div class="row"><label class="btn glb" style="flex:1">⛰ add .glb scenery<input id="glb" type="file" accept=".glb" hidden></label></div>
   <div class="row"><button class="btn" id="unstuckBtn" style="flex:1">↟ return to the outer gate</button></div>
   <div class="row"><button class="btn" id="worldSeedCopy" style="flex:1" title="Copy this city seed">⌘ copy city seed · <span id="worldSeedText"></span></button></div>
@@ -4671,7 +4678,83 @@ renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDef
 // back to the north gate (r114 audit, F15). Where you stood is kept for this
 // browser session only and put back by recoverAfterContextLoss() once the city
 // is rebuilt. A normal launch still starts at the gate, as it has since r85.
-const CONTEXT_RECOVERY_KEY='emberwatch.context-recovery', RESUME={reloading:false,skipTitle:false,restored:false};
+// Slot 1 keeps the original keys. A running tab stays bound to the slot and
+// generation it opened, even if another tab changes slots or erases this one.
+function gameSlots(db){
+  const ids=[1,2,3,4], selected='emberwatch.slot.active', life='emberwatch.life.v1';
+  const keys=[life,'emberwatch.game-state.v3','emberwatch.game-state.v2','emberwatch.game-state.v1',
+    'emberwatch.vaneth.world-seed.v2','emberwatch.vaneth.world-seed.v1','emberwatch.vaneth-social-ledger.v1','emberwatch.wilds.v1'];
+  const key=(n,k)=>n===1?k:'emberwatch.slot.'+n+'.'+k;
+  const field=(n,k)=>'emberwatch.slot.'+n+'.'+k;
+  const generation=n=>db().getItem(field(n,'generation'))||'0';
+  let active=1, stamp=null;
+  try{ const id=Number(db().getItem(selected)); if(ids.includes(id))active=id; stamp=generation(active); }catch{}
+  function check(n){
+    if(!ids.includes(n))throw Error('Unknown slot.');
+    if(stamp!==generation(active))throw Error('This save changed in another tab. Reload before continuing.');
+  }
+  function touch(){
+    db().setItem(field(active,'time'),String(Date.now()));
+  }
+  const storage={
+    getItem(k){ return db().getItem(key(active,k)); },
+    setItem(k,value){ check(active); db().setItem(key(active,k),value); if(k===life||k==='emberwatch.game-state.v3')touch(); },
+    removeItem(k){ check(active); db().removeItem(key(active,k)); }
+  };
+  function info(n){
+    check(n);
+    const read=k=>db().getItem(key(n,k));
+    const occupied=keys.some(k=>read(k)!==null);
+    let data=null;
+    try{ data=JSON.parse(read(life)); }catch{}
+    return {occupied,name:db().getItem(field(n,'name'))||'',time:Number(db().getItem(field(n,'time'))),
+      day:data?.day,coin:data?.coin,over:!!data?.over,broken:read(life)!==null&&!data?.day,
+      seed:read(keys[4])||read(keys[5])};
+  }
+  function rename(n,name){
+    check(n); db().setItem(field(n,'name'),name.trim().slice(0,28));
+  }
+  function clear(n){
+    for(const k of keys)db().removeItem(key(n,k));
+    for(const k of ['name','time'])db().removeItem(field(n,k));
+  }
+  function erase(n){
+    check(n);
+    db().setItem(field(n,'generation'),String(Number(generation(n))+1));
+    clear(n);
+  }
+  function copy(n){
+    if(n===active||info(n).occupied)throw Error('Choose an empty slot.');
+    // Invalidate any old tab before committing this new branch of the game.
+    erase(n);
+    try{
+      for(const k of keys){ const value=storage.getItem(k); if(value!==null)db().setItem(key(n,k),value); }
+      db().setItem(field(n,'time'),String(Date.now()));
+    }catch(error){ clear(n); throw error; }
+  }
+  function recoveryKey(n,version){
+    return key(n,'emberwatch.context-recovery')+(version==='0'?'':'.'+version);
+  }
+  function select(n,session){
+    check(n);
+    db().setItem(selected,String(n));
+    // Use the existing validated recovery path for explicit loads only.
+    // A missing or stale position falls back to the game's normal spawn.
+    if(!session)return;
+    try{
+      const target=recoveryKey(n,generation(n));
+      session.removeItem(target);
+      const saved=JSON.parse(db().getItem(key(n,'emberwatch.game-state.v3')));
+      if(!saved?.world)return;
+      const {x,z,yaw,pitch,world}=saved;
+      session.setItem(target,JSON.stringify({reason:'slot',at:Date.now(),seed:world.seed,layout:world.layoutVersion,x,z,yaw,pitch}));
+    }catch{}
+  }
+  return {ids,active,storage,info,select,erase,copy,rename,
+    recovery:recoveryKey(active,stamp)};
+}
+const slots=gameSlots(()=>localStorage);
+const CONTEXT_RECOVERY_KEY=slots.recovery, RESUME={reloading:false,skipTitle:false,restored:false};
 // Some drivers never give it back. After ten seconds the page goes and gets one.
 renderer.domElement.addEventListener('webglcontextlost',()=>setTimeout(()=>{ if(webglContextLost)startAgain(); },10000));
 renderer.domElement.addEventListener('webglcontextrestored',startAgain);
@@ -5072,11 +5155,11 @@ function normalWorldSeed(value){
 }
 function worldSeedFromSave(save){return normalWorldSeed(save?.world?.seed??save?.worldSeed);}
 function storedWorldSeed(){
-  for(const key of [WORLD_SEED_KEY,...LEGACY_WORLD_SEED_KEYS])try{const seed=normalWorldSeed(localStorage.getItem(key));if(seed!==null)return seed;}catch{}
+  for(const key of [WORLD_SEED_KEY,...LEGACY_WORLD_SEED_KEYS])try{const seed=normalWorldSeed(slots.storage.getItem(key));if(seed!==null)return seed;}catch{}
   return null;
 }
 function savedWorldSeed(){
-  for(const key of [GAME_SAVE_KEY,...LEGACY_GAME_SAVE_KEYS])try{const raw=localStorage.getItem(key);if(!raw)continue;const seed=worldSeedFromSave(JSON.parse(raw));if(seed!==null)return seed;}catch{}
+  for(const key of [GAME_SAVE_KEY,...LEGACY_GAME_SAVE_KEYS])try{const raw=slots.storage.getItem(key);if(!raw)continue;const seed=worldSeedFromSave(JSON.parse(raw));if(seed!==null)return seed;}catch{}
   return null;
 }
 function newWorldSeed(){
@@ -5084,7 +5167,7 @@ function newWorldSeed(){
   try{if(globalThis.crypto?.getRandomValues){crypto.getRandomValues(entropy);return entropy[0]>>>0;}}catch{}
   return ((Date.now()^Math.floor(performance.now()*1000))>>>0);
 }
-function persistWorldSeed(seed){try{localStorage.setItem(WORLD_SEED_KEY,String(seed>>>0));return true;}catch{return false;}}
+function persistWorldSeed(seed){try{slots.storage.setItem(WORLD_SEED_KEY,String(seed>>>0));return true;}catch{return false;}}
 const WORLD_SEED=(()=>{try{const stored=storedWorldSeed();if(stored!==null){persistWorldSeed(stored);return stored;}const restored=savedWorldSeed(),created=restored??newWorldSeed();persistWorldSeed(created);return created;}catch{return 0x5eeda11;}})();
 function worldStreamSeed(label){
   let hash=(WORLD_SEED^0x9e3779b9)>>>0;
@@ -79448,12 +79531,12 @@ const SPAWN_A=90*Math.PI/180, SPAWN_R=OUTER_WALL_R+26;
 const SPAWN_X=Math.cos(SPAWN_A)*SPAWN_R, SPAWN_Z=Math.sin(SPAWN_A)*SPAWN_R, SPAWN_YAW=Math.atan2(SPAWN_X,SPAWN_Z);
 const player={x:SPAWN_X,z:SPAWN_Z,y:0,vy:0,onGround:true}; let yaw=SPAWN_YAW,pitch=-0.02;
 function loadGameState(){
-  for(const key of [GAME_SAVE_KEY,...LEGACY_GAME_SAVE_KEYS])try{const raw=localStorage.getItem(key);if(!raw)continue;const saved=JSON.parse(raw);if(saved&&[1,2,3].includes(saved.version))return saved;}catch{}
+  for(const key of [GAME_SAVE_KEY,...LEGACY_GAME_SAVE_KEYS])try{const raw=slots.storage.getItem(key);if(!raw)continue;const saved=JSON.parse(raw);if(saved&&[1,2,3].includes(saved.version))return saved;}catch{}
   return null;
 }
 const savedGameState=loadGameState();
 const restoredInterior=false&&typeof savedGameState?.interior==='string'?(()=>{const door=interiorDoors.find(entry=>entry.name===savedGameState.interior);return door&&Math.hypot(player.x-door.insideX,player.z-door.insideZ)<=18?door:null;})():null;
-function saveGameState(){try{localStorage.setItem(GAME_SAVE_KEY,JSON.stringify({version:3,world:{version:WORLD_SEED_VERSION,seed:WORLD_SEED,layoutVersion:WORLD_LAYOUT_VERSION},worldSeed:WORLD_SEED,layoutVersion:WORLD_LAYOUT_VERSION,...savePosition(),yaw,pitch,lighting,renderScale:RS,bloom:BLOOM.on,detail:DETAIL.chosen,interior:activeInterior?.name||null}));}catch{}}
+function saveGameState(){try{slots.storage.setItem(GAME_SAVE_KEY,JSON.stringify({version:3,world:{version:WORLD_SEED_VERSION,seed:WORLD_SEED,layoutVersion:WORLD_LAYOUT_VERSION},worldSeed:WORLD_SEED,layoutVersion:WORLD_LAYOUT_VERSION,...savePosition(),yaw,pitch,lighting,renderScale:RS,bloom:BLOOM.on,detail:DETAIL.chosen,interior:activeInterior?.name||null}));return true;}catch{return false;}}
 let nextGameSaveAt=0;
 addEventListener('beforeunload',saveGameState);addEventListener('pagehide',saveGameState);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveGameState();});
 const keys={}; function typing(){ const a=document.activeElement; return !!(a&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT'||a.tagName==='SELECT'||a.isContentEditable)); }
@@ -79750,12 +79833,12 @@ function visitShop(shop){
 // no tick and no "3 of 10" anywhere here. The stones say what they look like.
 const WILD_MEMORY_KEY='emberwatch.wilds.v1';
 function loadWildMemory(){
-  try{ const raw=JSON.parse(localStorage.getItem(WILD_MEMORY_KEY)||'{}');
+  try{ const raw=JSON.parse(slots.storage.getItem(WILD_MEMORY_KEY)||'{}');
     return {graves:Array.isArray(raw.graves)?raw.graves.filter(v=>typeof v==='string').slice(0,80):[],
             hall:Math.max(0,Math.min(99,Number(raw.hall)||0))}; }
   catch{ return {graves:[],hall:0}; }
 }
-function saveWildMemory(){ try{ localStorage.setItem(WILD_MEMORY_KEY,JSON.stringify(wildMemory)); }catch{} }
+function saveWildMemory(){ try{ slots.storage.setItem(WILD_MEMORY_KEY,JSON.stringify(wildMemory)); }catch{} }
 let wildMemory=loadWildMemory(), wildWatchSerial=0, hallSiftedSerial=-1, wildLastT=0;
 
 function wildInteractions(){
@@ -80324,9 +80407,9 @@ const LIVING_NPC_PROFILES={
 const LIVING_NPC_MEMORY_KEY='emberwatch.vaneth-social-ledger.v1';
 function livingProfileLine(value,key,fallback=''){const lines=Array.isArray(value)?value:value?[value]:[];return lines.length?lines[nameIndex(key,lines.length)]:fallback;}
 function livingProfile(npc){const base=LIVING_DISTRICT_VOICES[npc?.district]||LIVING_DISTRICT_VOICES['Old Vaneth'],special=LIVING_NPC_PROFILES[npc?.name]||{};return{role:special.role||livingProfileLine(base.roles,npc.name+' role','Vaneth local'),work:special.work||livingProfileLine(base.work,npc.name+' work'),news:special.news||livingProfileLine(base.news,npc.name+' news'),memory:special.memory||livingProfileLine(base.memory,npc.name+' memory'),smoke:special.smoke||livingProfileLine(base.smoke,npc.name+' smoke'),leadId:special.leadId||livingProfileLine(base.leads,npc.name+' lead')};}
-function loadLivingNpcMemory(){try{const raw=JSON.parse(localStorage.getItem(LIVING_NPC_MEMORY_KEY)||'{}');return raw&&raw.people&&typeof raw.people==='object'?{people:raw.people}:{people:{}};}catch{return{people:{}};}}
+function loadLivingNpcMemory(){try{const raw=JSON.parse(slots.storage.getItem(LIVING_NPC_MEMORY_KEY)||'{}');return raw&&raw.people&&typeof raw.people==='object'?{people:raw.people}:{people:{}};}catch{return{people:{}};}}
 let livingNpcMemory=loadLivingNpcMemory();
-function saveLivingNpcMemory(){try{localStorage.setItem(LIVING_NPC_MEMORY_KEY,JSON.stringify(livingNpcMemory));}catch{}}
+function saveLivingNpcMemory(){try{slots.storage.setItem(LIVING_NPC_MEMORY_KEY,JSON.stringify(livingNpcMemory));}catch{}}
 function livingNpcKey(npc){return String(npc?.name||'resident').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');}
 function livingMemoryFor(npc){const key=livingNpcKey(npc);if(!livingNpcMemory.people[key]||typeof livingNpcMemory.people[key]!=='object')livingNpcMemory.people[key]={visits:0,shared:[],lastSharedName:'',lastPlayerImpression:''};const memory=livingNpcMemory.people[key];memory.visits=Math.max(0,Math.min(99,Number(memory.visits)||0));memory.shared=Array.isArray(memory.shared)?memory.shared.slice(-12):[];return memory;}
 function livingNoteVisit(npc){const memory=livingMemoryFor(npc);memory.visits=Math.min(99,memory.visits+1);memory.lastMetAt=Date.now();saveLivingNpcMemory();return memory;}
@@ -81474,6 +81557,86 @@ async function copyWorldSeed(){
   const field=document.createElement('textarea');field.value=text;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();
   try{if(document.execCommand('copy'))showGameToast('Vaneth seed copied.');else showGameToast('Seed: '+text);}catch{showGameToast('Seed: '+text);}finally{field.remove();}
 }
+// The slot list is a native modal so focus, Escape and touch scrolling work
+// on both the title screen and the in-game settings sheet.
+const slotDialog=document.getElementById('slotDialog');
+function openSlots(){
+  clearPressedKeys();
+  document.exitPointerLock?.();
+  if(!slotDialog.open)slotDialog.showModal();
+  renderSlots();
+}
+function renderSlots(message=''){
+  const list=document.getElementById('slotList'),status=document.getElementById('slotStatus');
+  list.replaceChildren();
+  status.textContent=message;
+  function add(parent,tag,text,cls){
+    const el=document.createElement(tag); el.textContent=text;
+    if(cls)el.className=cls;
+    parent.append(el); return el;
+  }
+  function button(row,label,action,cls){
+    const b=add(row,'button',label,cls); b.type='button';
+    b.onclick=()=>{ try{ action(); }catch(e){ failure(e); } };
+  }
+  function failure(e){
+    status.textContent=e.name==='QuotaExceededError'?'Browser storage is full. Free space before saving.':
+      e.name==='SecurityError'?'Allow site storage to use save slots.':e.message;
+  }
+  function save(){
+    const life=window.EMBER?.life;
+    if(life?.state()&&!life.L.save())throw Error('Could not save your life. Check browser storage.');
+    if(!saveGameState())throw Error('Could not save your world. Check browser storage.');
+  }
+  function reload(){
+    RESUME.reloading=true;
+    try{ sessionStorage.removeItem(CONTEXT_RECOVERY_KEY); }catch{}
+    location.reload();
+  }
+  try{
+    for(const id of slots.ids){
+      const current=id===slots.active, s=slots.info(id), title='Slot '+id;
+      const row=add(list,'section','',current?'is-current':'');
+      const head=add(row,'h3',title+(s.name?' · '+s.name:''));
+      if(current)add(head,'small','Active');
+      const desc=s.broken?'Unreadable life data':s.day?'Day '+s.day+' · '+(s.over?'Life ended':Math.round(s.coin||0)+' cinders'):
+        s.occupied?'Free roam':'Empty';
+      const date=s.time?new Date(s.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+      add(row,'p',[desc,s.seed?'World '+s.seed:'',date].filter(Boolean).join('  ·  '));
+      const actions=add(row,'div','','slot-actions');
+      if(current)button(actions,'Save now',()=>{ save(); renderSlots(title+' saved.'); },'slot-main');
+      else button(actions,s.occupied?'Load':'New game',()=>{
+        if(!confirm('Save your current progress and '+(s.occupied?'load ':'start a new game in ')+title+'? The city will reload.'))return;
+        save(); slots.select(id,sessionStorage); reload();
+      },'slot-main');
+      if(!s.occupied&&!current)button(actions,'Copy current',()=>{
+        save(); slots.copy(id); renderSlots('Copied Slot '+slots.active+' to '+title+'.');
+      });
+      if(s.occupied){
+        button(actions,'Rename',()=>{
+          const input=document.createElement('input'); input.maxLength=28; input.value=s.name;
+          input.placeholder=title; input.setAttribute('aria-label','Name for '+title);
+          actions.replaceChildren(input);
+          const accept=()=>{ slots.rename(id,input.value); renderSlots(); };
+          button(actions,'Done',accept,'slot-main'); button(actions,'Cancel',()=>renderSlots());
+          input.focus(); input.select();
+        });
+        button(actions,'Erase',()=>{
+          if(!confirm('Permanently erase '+title+(s.name?' ('+s.name+')':'')+'? Its life, city and memories will be lost.'+(current?' A fresh city will open in this slot.':'')+' This cannot be undone.'))return;
+          slots.erase(id);
+          if(current)reload(); else renderSlots(title+' erased.');
+        },'slot-erase');
+      }
+    }
+  }catch(e){ failure(e); }
+}
+document.getElementById('slotsBtn').onclick=openSlots;
+document.getElementById('slotClose').onclick=()=>slotDialog.close();
+slotDialog.addEventListener('close',clearPressedKeys);
+addEventListener('keydown',e=>{ if(!slotDialog.open)return;
+  if(e.key==='Enter'&&e.target.tagName==='INPUT'){ e.preventDefault(); e.target.parentElement.querySelector('button').click(); }
+  e.stopImmediatePropagation(); },true);
+LIFE_HOOKS.overlay.push(()=>slotDialog.open);
 function forgeNewVaneth(){
   if(!confirm('Forge a new Vaneth? Its façades, wilds, and residents will be regenerated; the planned roads and landmarks stay put. You will return to the North Gate. Your strains and Peak settings stay saved.'))return;
   let next=newWorldSeed();if(next===WORLD_SEED)next=(next+1)>>>0;
@@ -84370,7 +84533,7 @@ function firstDrawn(){
 }
 // The diagnostics can run while the city is still being built, before the batch exists.
 function residentBatchInfo(){ try{ return residentBatch?{residents:residentBatch.residents,instances:residentBatch.instances+nearBatches.reduce((n,b)=>n+b.instances,0),vertices:residentBatch.vertices,indices:residentBatch.indices}:null; }catch{ return null; } }
-window.EMBER={kit:{fronts:CITY_FRONTS,lanterns:CITY_LANTERNS,lots:CITY_LOTS,shops:SHOPS,roads:ROAD_RECTS,rings:ROAD_RINGS},
+window.EMBER={slotStorage:slots.storage,kit:{fronts:CITY_FRONTS,lanterns:CITY_LANTERNS,lots:CITY_LOTS,shops:SHOPS,roads:ROAD_RECTS,rings:ROAD_RINGS},
   // The Cinder Market's authored table and what was built from it (r144):
   // tools/probes/probe-cinder-market.js.
   market:{stalls:CINDER_MARKET_STALLS,poles:CINDER_MARKET_POLES,lines:CINDER_MARKET_LIGHTS,built:CINDER_MARKET,hearth:MARKET_HEARTH,well:MARKET_WELL},
@@ -87138,10 +87301,10 @@ const curtain=!navigator.webdriver||/[?&#]title/.test(location.href);
 T.show=(b=L)=>{ box=b;
   if(!box.isConnected)return; T.up=true; box.style.opacity=''; box.classList.add('title'); body.add('title-up'); from=clock.getElapsed(); going=0;
   const menu=document.createElement('nav'); menu.className='tt-menu'; box.appendChild(menu);
-  const fill=()=>{ const X=globalThis.EMBER?.life,S=X&&X.state(); menu.innerHTML=(S?'<button data-t="in">Go on, day '+S.day+'</button>':'<button data-t="in">Enter the city</button>'+(X?'<button data-t="life">Begin a life there</button>':''))+'<button data-t="menu">Settings</button>'; menu.querySelector('button').focus({preventScroll:true}); };
+  const fill=()=>{ const X=globalThis.EMBER?.life,S=X&&X.state(); menu.innerHTML=(S?'<button data-t="in">Go on, day '+S.day+'</button>':'<button data-t="in">Enter the city</button>'+(X?'<button data-t="life">Begin a life there</button>':''))+'<button data-t="slots">Save slots · '+slots.active+'</button><button data-t="menu">Settings</button>'; menu.querySelector('button').focus({preventScroll:true}); };
   // The lives are read last of all, and on a slow morning the menu is up before they are.
   const known=()=>!!globalThis.EMBER?.life; let had=known(); setTimeout(()=>{ had=known(); fill(); },0); const wait=setInterval(()=>{ if(!T.up||had){ clearInterval(wait); return; } if(known()){ had=true; const second=document.activeElement?.dataset?.t; fill(); if(second==='menu')menu.querySelector('[data-t=menu]').focus({preventScroll:true}); } },120);
-  box.addEventListener('click',e=>{ const b=e.target.closest('[data-t]'); if(!b)return; const k=b.dataset.t; if(k==='menu'){ openSettings(true); return; } T.enter(k==='life'); });
+  box.addEventListener('click',e=>{ const b=e.target.closest('[data-t]'); if(!b)return; const k=b.dataset.t; if(k==='slots'){ openSlots(); return; } if(k==='menu'){ openSettings(true); return; } T.enter(k==='life'); });
 };
 T.enter=begin=>{ if(!T.up||going)return; going=clock.getElapsed()||.01; openSettings(false); box.classList.add('gone'); if(!begin&&!isTouch)try{ const p=renderer.domElement.requestPointerLock?.(); p?.catch?.(()=>{}); }catch{}
   setTimeout(()=>{ T.up=false; body.remove('title-up'); box.remove(); if(begin)globalThis.EMBER?.life?.UI.begin(); },1500); };
@@ -87862,6 +88025,7 @@ L.SPELLS={
 let S=null, W=null;
 L.BILL=900;
 L.KEY='emberwatch.life.v1';
+const lifeStorage=()=>globalThis.EMBER?.slotStorage||localStorage;
 L.hooks={say:()=>{},log:()=>{},changed:()=>{},sound:()=>{}};
 // Where a part of the life layer adds itself: what a new life starts with, and
 // what to do every morning, at every bell, on a death.
@@ -87887,7 +88051,7 @@ L.newLife=(seed,heir)=>{
   L.note('You died on the north road, in the rain, and the Cold Assay brought you back. They have sent the bill: '+L.BILL+' cinders, first reckoning on day 5.');
   return S;
 };
-L.save=()=>{ if(!S)return; try{ localStorage.setItem(L.KEY,JSON.stringify(S)); }catch{} };
+L.save=()=>{ if(!S)return; try{ lifeStorage().setItem(L.KEY,JSON.stringify(S)); return true; }catch{return false;} };
 // A save that was cut off, edited, or written before something existed is made
 // whole against a life of the same seed: what is missing or no longer makes sense
 // comes from there, and everything else stays as it was left.
@@ -87898,9 +88062,9 @@ L.mend=raw=>{ L.newLife(Number.isFinite(raw.seed)?raw.seed:1,Number.isFinite(raw
   s.coin=Math.max(0,Math.round(s.coin)); s.day=Math.max(1,Math.round(s.day)); s.watch=L.clamp(Math.round(s.watch),0,3); const real=(id,n)=>!!L.item(id)&&n>0; tidy(s.sat,real); tidy(s.stash,real); for(const m of [s.heat,s.standing,s.age,s.scrip,s.mk.x])tidy(m);
   for(const k of ['jobs','crew','carts','beetles'])s[k]=s[k].filter(plain); s.jobs=s.jobs.filter(j=>j.kind&&j.title); s.log=s.log.filter(q=>q&&typeof q.m==='string'); s.rumours=s.rumours.filter(q=>q!==null);
   const door=k=>!W||!W.door||!!W.door(k); for(const k in s.deeds){ if(!plain(s.deeds[k])||!door(k)){ delete s.deeds[k]; continue; } if(s.deeds[k].stash)tidy(s.deeds[k].stash,real); } if(s.home&&!s.deeds[s.home])s.home=null; s.jobs=s.jobs.filter(j=>!j.door||door(j.door)); return s; };
-L.load=()=>{ let raw=null; try{ raw=JSON.parse(localStorage.getItem(L.KEY)||'null'); }catch{} if(!plain(raw)||raw.v!==1||!plain(raw.sat)||!plain(raw.mk))return false;
+L.load=()=>{ let raw=null; try{ raw=JSON.parse(lifeStorage().getItem(L.KEY)||'null'); }catch{} if(!plain(raw)||raw.v!==1||!plain(raw.sat)||!plain(raw.mk))return false;
   try{ L.mend(raw); L.grow(); return true; }catch(e){ console.error(e); S=null; return false; } };
-L.wipe=()=>{ S=null; try{ localStorage.removeItem(L.KEY); }catch{} };
+L.wipe=()=>{ S=null; try{ lifeStorage().removeItem(L.KEY); }catch{} };
 L.say=(m,ms)=>L.hooks.say(m,ms);
 L.note=m=>{ S.log.unshift({d:S.day,m}); if(S.log.length>60)S.log.length=60; L.hooks.log(m); };
 L.chance=(...k)=>L.unit(S.seed,...k);
@@ -103927,7 +104091,7 @@ body{font-family:var(--text)}
 @keyframes ttIn{from{opacity:0;translate:0 26px}}
 #loader .tt-menu button{font:400 22px/1 var(--cut);padding:9px 18px 10px;color:#f3e2b4}
 #loader.gone{opacity:0;pointer-events:none}#loader.gone svg.mark,#loader.gone .g{transition:transform 1.2s cubic-bezier(.5,0,.9,.4);transform:translateX(-50%) scale(1.5) translateY(-40%)}#loader.gone .g{transform:translateY(-300%)}#loader.gone .tt-menu{transition:opacity .25s;opacity:0}
-body.title-up>*:not(#app):not(#loader):not(#puffBtn):not(#strainBtn):not(#puffPanel):not(#strainPanel):not(#settings):not(#btChooser):not(#gameToast):not(#drop):not(.life-panel){visibility:hidden!important}
+body.title-up>*:not(#app):not(#loader):not(#puffBtn):not(#strainBtn):not(#puffPanel):not(#strainPanel):not(#settings):not(#slotDialog):not(#btChooser):not(#gameToast):not(#drop):not(.life-panel){visibility:hidden!important}
 body.title-up #puffBtn,body.title-up #strainBtn{z-index:51;bottom:34px}body.title-up #puffBtn{left:40px}body.title-up #strainBtn{left:150px}
 body.title-up #settings,body.title-up #puffPanel,body.title-up #strainPanel{z-index:52}body.title-up #btChooser{z-index:60}
 
@@ -104188,6 +104352,29 @@ input[type=text],input[type=number],textarea,select,#petName{border-radius:0!imp
 .touch .kn-deck .s{font-size:18px}.touch .kn-stage .kn-book nav button,.touch .kn-stage .kn-names button,.touch .kn-stage .kn-row{font-size:19px;padding:7px 10px}.touch .kn-stage .kn-shut{left:900px;font-size:24px;padding:10px 18px}
 /* a name too long for one line pushes nothing off the glass; what is under it keeps clear of the frame */
 .touch #dialogueHead .who{gap:2px 12px}.touch #dialogueHead #dialoguePlace{line-height:1.05}
+
+/* Save slots */
+#slotDialog{color:var(--bone);background:linear-gradient(140deg,#292333,#100f18 65%);border:1px solid #b39962;box-shadow:inset 0 0 0 4px #17141e,inset 0 0 0 5px #65533b,0 12px 64px #000a;width:min(94vw,510px);max-height:92vh;max-height:92dvh;margin:auto;padding:20px 24px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;font:16px/1.3 var(--text)}
+#slotDialog::backdrop{background:#06040bc9}
+#slotDialog header,#slotDialog h3,.slot-actions{display:flex;align-items:center;gap:8px}
+#slotDialog header{justify-content:space-between}
+#slotDialog h2{font:400 30px/1 var(--black);color:var(--gold);margin:0}
+#slotDialog p{margin:6px 0 12px;font-size:15px}
+#slotList section{padding:10px 12px;background:#100e16;border-left:3px solid #665842;margin:6px 0}
+#slotList .is-current{background:#33271d;border-color:var(--gold)}
+#slotDialog h3{font:400 19px/1.2 var(--cut);margin:0;overflow-wrap:anywhere}
+#slotDialog small{font:12px var(--text);text-transform:uppercase;letter-spacing:1px;color:var(--gold);margin-left:auto}
+#slotList p{color:#cbbfa8;margin:3px 0 7px;font-size:14px}
+.slot-actions{flex-wrap:wrap}
+#slotDialog button,#slotDialog input{color:inherit;border:1px solid #65583f;background:#211c25;padding:6px 12px;min-height:34px;font:16px var(--text);cursor:pointer;border-radius:3px}
+#slotDialog input{width:12em;max-width:100%;cursor:text;user-select:text}
+#slotDialog .slot-main{color:#ffe4a1;background:#48311c;border-color:#ae844c}
+#slotDialog .slot-erase{color:#ffa691;margin-left:auto}
+#slotDialog button:hover,#slotDialog :focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+#slotDialog #slotClose{font-size:24px;line-height:1}
+#slotStatus{color:var(--gold);min-height:1.3em}
+@media(max-width:460px){#slotDialog{padding:14px}#slotDialog button{padding:6px 9px;min-height:40px}.slot-actions{gap:6px}}
+@media(max-height:530px){#loader .tt-menu{bottom:8%;gap:4px}#loader .tt-menu button{font-size:18px;padding:6px}}
 </style>
 <!-- end of the look layer -->
 </body>

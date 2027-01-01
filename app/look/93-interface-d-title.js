@@ -9,10 +9,10 @@ const curtain=!navigator.webdriver||/[?&#]title/.test(location.href);
 T.show=(b=L)=>{ box=b;
   if(!box.isConnected)return; T.up=true; box.style.opacity=''; box.classList.add('title'); body.add('title-up'); from=clock.getElapsed(); going=0;
   const menu=document.createElement('nav'); menu.className='tt-menu'; box.appendChild(menu);
-  const fill=()=>{ const X=globalThis.EMBER?.life,S=X&&X.state(); menu.innerHTML=(S?'<button data-t="in">Go on, day '+S.day+'</button>':'<button data-t="in">Enter the city</button>'+(X?'<button data-t="life">Begin a life there</button>':''))+'<button data-t="menu">Settings</button>'; menu.querySelector('button').focus({preventScroll:true}); };
+  const fill=()=>{ const X=globalThis.EMBER?.life,S=X&&X.state(); menu.innerHTML=(S?'<button data-t="in">Go on, day '+S.day+'</button>':'<button data-t="in">Enter the city</button>'+(X?'<button data-t="life">Begin a life there</button>':''))+'<button data-t="slots">Save slots · '+slots.active+'</button><button data-t="menu">Settings</button>'; menu.querySelector('button').focus({preventScroll:true}); };
   // The lives are read last of all, and on a slow morning the menu is up before they are.
   const known=()=>!!globalThis.EMBER?.life; let had=known(); setTimeout(()=>{ had=known(); fill(); },0); const wait=setInterval(()=>{ if(!T.up||had){ clearInterval(wait); return; } if(known()){ had=true; const second=document.activeElement?.dataset?.t; fill(); if(second==='menu')menu.querySelector('[data-t=menu]').focus({preventScroll:true}); } },120);
-  box.addEventListener('click',e=>{ const b=e.target.closest('[data-t]'); if(!b)return; const k=b.dataset.t; if(k==='menu'){ openSettings(true); return; } T.enter(k==='life'); });
+  box.addEventListener('click',e=>{ const b=e.target.closest('[data-t]'); if(!b)return; const k=b.dataset.t; if(k==='slots'){ openSlots(); return; } if(k==='menu'){ openSettings(true); return; } T.enter(k==='life'); });
 };
 T.enter=begin=>{ if(!T.up||going)return; going=clock.getElapsed()||.01; openSettings(false); box.classList.add('gone'); if(!begin&&!isTouch)try{ const p=renderer.domElement.requestPointerLock?.(); p?.catch?.(()=>{}); }catch{}
   setTimeout(()=>{ T.up=false; body.remove('title-up'); box.remove(); if(begin)globalThis.EMBER?.life?.UI.begin(); },1500); };
