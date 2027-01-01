@@ -27,7 +27,7 @@ const Rooms=(()=>{
   function leave(){ if(!cur)return; const c=cur; cur=null; Task.cancel(); if(c.own)Home.undress(); Venues.leaveRooms(null);
     if(c.taken&&!c.woke){ const seen=Sense.witnesses(18); if(c.mode==='empty'&&seen.length){ Trouble.crime('theft',c.d.ward,10,seen); } else { L.wanted(c.d.ward,3); L.nerve(-3); if(c.taken>1)say('Out, and nobody the wiser until morning.',3600); } } }
   function wake(how){ if(!cur||cur.woke)return; cur.woke=P.now(); const who=cur.sleepers?.[0], d=cur.d; const at=who?{x:who.g.position.x,y:who.g.position.y+1.4,z:who.g.position.z}:null; Sound.play('shout',at);
-    for(const s of cur.sleepers||[]){ s.g.rotation.x=0; if(s.pose==='lie'||s.g.rotation.x!==0){ s.g.position.y=(cur.rec.kind==='cell'?P.cellPocket.y:0)+.1; } if(s.parts){ s.parts.headPivot.rotation.set(-.1,0,0); s.parts.leftArm.rotation.x=-1.3; s.parts.rightArm.rotation.x=-1.5; } }
+    for(const s of cur.sleepers||[]){ if(s.pose==='lie'||s.g.rotation.x===-Math.PI/2)s.g.position.y=(cur.rec.kind==='cell'?P.cellPocket.y:0)+.1; s.g.rotation.x=0; if(s.parts){ s.parts.headPivot.rotation.set(-.1,0,0); s.parts.leftArm.rotation.x=-1.3; s.parts.rightArm.rotation.x=-1.5; } }
     const known=!FX.on('veil'), name=who?.name||(d.kind==='shop'?'The keeper':'Whoever lives here');
     say(name+(how==='home'?' comes in at the door and finds you with a hand in the drawer.':' is awake: “'+L.pick(['Who’s there? WATCH!','Thief! Thief in the house!','I can see you. I can SEE you.'],Math.random)+'”')+' Get out.',5200);
     if(known){ Trouble.crime('burglary',d.ward,19,[]); S.bounty+=Math.round(18+L.wardOf(d.ward).wealth*22); for(const n of World.householdNames(d.key)){ L.like(n,-38,'robbed'); L.likeKin(n,-9); } } else L.wanted(d.ward,8);

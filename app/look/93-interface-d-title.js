@@ -25,5 +25,5 @@ LIFE_HOOKS.overlay.push(()=>T.up);
 LIFE_HOOKS.late.push(t=>{ if(!T.up)return; const r=activeInterior,x=r?r.outsideX:player.x,z=r?r.outsideZ:player.z; if(!ground||Math.hypot(ground[0]-x,ground[1]-z)>1){ ground=[x,z]; h0=Math.max(terrainAt(x,z),r?0:player.y); }
   const d=going?Math.min(1,(t-going)/1.45):0,k=d*d*(3-2*d),a=t-from,out=Math.atan2(x,z), up=24*(1-k)+CONFIG.eyeHeight*k, sway=Math.sin(a*.07)*.32; const back=14*(1-k), px=x+Math.sin(out+sway*.4)*back,pz=z+Math.cos(out+sway*.4)*back;
   const toKeep=Math.atan2(px,pz)+sway, turn=Math.atan2(Math.sin(yaw-toKeep),Math.cos(yaw-toKeep)); camera.position.set(r&&k>.98?player.x:px,(r&&k>.98?player.y+CONFIG.eyeHeight:h0+up+Math.sin(a*.4)*.25*(1-k)),r&&k>.98?player.z:pz); camera.rotation.y=toKeep+turn*k; camera.rotation.x=.05*(1-k)+pitch*k; skyDome.position.copy(camera.position); starField.position.set(camera.position.x,0,camera.position.z); });
-if(curtain&&!sessionStorage.getItem(CONTEXT_RECOVERY_KEY)&&!document.getElementById('gameToast').textContent.startsWith('The renderer recovered'))T.show();
+if(curtain&&!RESUME.skipTitle)T.show();
 globalThis.EMBER.interface={title:T,hud:LOOK.hud,kit:LOOK.kit,type:LOOK.type,report:LOOK.report};
