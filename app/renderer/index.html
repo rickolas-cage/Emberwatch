@@ -212,6 +212,7 @@
   <div class="row"><button class="btn" id="bloomBtn" style="flex:1" title="Glow round lamps, windows and fire">✦ bloom</button></div>
   <div class="row"><button class="btn" id="detailBtn" style="flex:1" title="Plain leaves out mist, shining puddles, relief and grain, for slower machines">◈ detail · full</button></div>
   <div class="row"><button class="btn" id="hudBtn" style="flex:1" title="How much carving stands round the view">❖ frame round the view</button></div>
+  <div class="row"><button class="btn" id="controlsBtn" style="flex:1" title="Switch between PC (mouse and keyboard) and mobile touch controls">⌗ controls</button></div>
   <div class="row"><button class="btn" id="fsBtn" style="flex:1">⛶ fullscreen</button></div>
   <div class="row"><div id="loadTime" style="font-size:11px;opacity:.6" title="How long this load took, and where the time went">timing the load…</div></div>
 </div>
@@ -79433,7 +79434,17 @@ addEventListener('keydown',e=>{ if(typing())return;
   if(e.code==='KeyF'&&!e.repeat&&secondAction()){ e.stopImmediatePropagation(); return; }
   keys[e.code]=true; if(e.code==='Space')e.preventDefault();
 }); addEventListener('keyup',e=>{ keys[e.code]=false; });
-const canvas=renderer.domElement; const isTouch=('ontouchstart'in window)||navigator.maxTouchPoints>0; if(isTouch) document.body.classList.add('touch');
+const canvas=renderer.domElement;
+const CONTROL_MODE_KEY='emberwatch.controls';
+let controlMode='auto'; try{ const m=localStorage.getItem(CONTROL_MODE_KEY); if(m==='pc'||m==='touch')controlMode=m; }catch{}
+const hasTouch=('ontouchstart'in window)||navigator.maxTouchPoints>0;
+const isTouch=controlMode==='touch'||(controlMode!=='pc'&&hasTouch&&(!window.matchMedia||(matchMedia('(pointer: coarse)').matches&&matchMedia('(hover: none)').matches)));
+if(isTouch) document.body.classList.add('touch');
+const controlsBtn=document.getElementById('controlsBtn');
+if(controlsBtn){
+  controlsBtn.textContent='⌗ controls · '+(isTouch?'touch':'pc');
+  controlsBtn.onclick=()=>{ try{ localStorage.setItem(CONTROL_MODE_KEY,isTouch?'pc':'touch'); }catch{} if(started&&!document.body.classList.contains('title-up'))keepPlace(false); location.reload(); };
+}
 const HAS_BLUETOOTH=!!navigator.bluetooth; if(!HAS_BLUETOOTH) document.body.classList.add('no-device');
 canvas.addEventListener('click',()=>{ if(!isTouch&&!anyOverlayOpen()&&document.pointerLockElement!==canvas) canvas.requestPointerLock?.(); });
 // Pressing the Windows key hands focus to the shell, which drops pointer lock.
