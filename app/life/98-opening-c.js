@@ -56,7 +56,7 @@
   acts.opknow=()=>{ T.know(); again(); }; acts.opguide=()=>{ T.guide(); again(); }; acts.oplater=()=>{ T.putOff(); again(); }; acts.ophide=()=>{ T.O().hide=!T.O().hide; again(); };
   // The film again, because you asked. The life is put to one side while it runs, and
   // nothing in it has moved when you come back.
-  acts.oproad=()=>{ const c=P.watchClock(); if(P.interior()&&Arenas.here()!=='street'||Ext.isBusy()||Foes.hunting()||Watchmen.chasing()||Toller.near()||Task.busy()){ UI.close(true); say('Not now. You have your hands full.',2200); return; } if((1-c.k)*c.seconds<70){ UI.close(true); say('The bell is about to go. Ask again after it.',2600); return; }
+  acts.oproad=()=>{ const c=P.watchClock(); if(P.interior()||Arenas.here()!=='street'||Ext.isBusy()||Foes.hunting()||Watchmen.chasing()||Toller.near()||Task.busy()){ UI.close(true); say('Not now. You have your hands full.',2200); return; } if((1-c.k)*c.seconds<70){ UI.close(true); say('The bell is about to go. Ask again after it.',2600); return; }
     UI.close(true); Street.finish(); Toller.away(); Watchmen.clear(); L.save(); const life=S, back=[player.x,player.y,player.z,P.yaw(),P.pitch()]; UI.fade(()=>{ Ext.era++; L.setState(null); O.film('long',()=>{ L.setState(life); player.x=back[0]; player.z=back[2]; Move.to(back[0],back[2]); player.y=back[1]; E.look(back[3],back[4]); },true); }); };
   // A form he never got to finish.
   P.hooks.offers.push(room=>{ if(!room||!on()||O.running||UI.isOpen()||room!==Venues.at.assay?.rec)return []; const o=T.O(); if(o.past||o.begun!==1||S.day>4)return []; const q=Venues.at.assay; return [{x:q.x,z:q.z,r:3.1,bias:.9,label:'finish filling in the form',button:'FORM',act:()=>O.form()}]; });

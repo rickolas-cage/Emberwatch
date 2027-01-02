@@ -197,7 +197,7 @@ input[type=text],input[type=number],textarea,select,#petName{border-radius:0!imp
 @media(min-height:940px) and (min-width:1300px){.life-panel:not(.small){width:1180px;height:820px;font-size:17px}.life-panel.small{width:700px;font-size:17px}.lp-tabs button,.book .lp-sub button{font-size:19px}.lb{font-size:16px!important}.lb.wide{font-size:18px!important}.card small,.lp-body small{font-size:15px}.lp-body p{max-width:74ch}.book #lifeMap{max-width:980px}.book .lp-body{background-size:auto 380px}#dialoguePanel{width:1060px;max-height:520px}#dialogueLines{font-size:20px}#dialogueChoices button{font-size:18px}#gameToast{font-size:18px}}
 .life-panel:not(.book) .lp-body p{text-shadow:0 1px 1px #0a0714,0 0 5px #0a0714,0 0 5px #0a0714}
 /* On a short window the clerk stands to the right of his paper, so that the sum can be read. */
-@media(max-height:720px) and (min-width:900px){.life-panel.op-form{left:auto!important;right:14px;transform:none!important;width:calc(100vw - 268px)!important}}
+@media(max-height:720px) and (min-width:900px){.life-panel.op-form{left:auto!important;right:14px;transform:none!important;width:calc(100vw - 320px)!important}}
 
 /* ---- by thumb: a glass screen has no rail, because that is where your hands are ---- */
 #thumbs,#thumbMore,#thumbTop{display:none}

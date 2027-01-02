@@ -28,7 +28,7 @@
       cues:[[.4,()=>Snd.play('wheel',{x:-.7,z:411})],[1.2,()=>Snd.play('wheel',{x:-.7,z:413})],[2.1,()=>Snd.play('wheel',{x:-.7,z:415})],[3.4,()=>Snd.play('bump',{x:-.7,z:418})]], drone:[[0,[49,73.4,98,146.8],.05,1],[3,[65.4,98,130.8,196],.12,3]] },
     // In at the gate, by the front, for once.
     gate:{secs:7,in_:.6,out:.5,rain:true,stand:()=>[0,398],
-      draw(q,k,t){ const z=399.5-q*1.55; O.look([mix(2.3,1.5,ease(k)),ground(2,406)+mix(.62,.78,k),mix(406.4,400.4,ease(k*.92+.04))],[mix(-.4,-.2,k),mix(1.9,2.6,k),380],0,50); O.haul(-.35,z,Math.PI,q*1.55,1,t); O.show(O.vig,.3); lamps(t); },
+      draw(q,k,t){ const z=399.5-q*1.55, cx=mix(2.3,1.5,ease(k)), cz=mix(406.4,400.4,ease(k*.92+.04)); O.look([cx,ground(cx,cz)+mix(.62,.78,k),cz],[mix(-.4,-.2,k),mix(1.9,2.6,k),380],0,50); O.haul(-.35,z,Math.PI,q*1.55,1,t); O.show(O.vig,.3); lamps(t); },
       cues:[.2,1.0,1.9,2.8,3.7,4.6,5.5,6.3].map((s,i)=>[s,()=>Snd.play(i===4?'bump':'wheel',{x:0,z:399-s*1.55})]), drone:[[0,[58.3,87.3,116.5,174.6],.08,1.5]] },
     // The other one who is out at this hour.
     street:{secs:9,in_:.6,out:.12,rain:true,stand:()=>[0,350],
@@ -36,9 +36,9 @@
         const go=Math.min(q,7.3), z=330+go*2.9, stop=ease((q-7.0)/.5); O.tolls(-.45,z,mix(0,-.22,stop),t,{ring:O.strokes(q,[.6,1.7,3.1,3.9,5.4,6.6,8.35]),turn:-.5*ease((q-7.5)/.5),nod:mix(.05,.3,stop),reach:0}); O.show(O.vig,.3+.4*ease((q-7)/1.6)); lamps(t); },
       cues:[[.1,()=>Snd.play('wheel',{x:3,z:351})],[.8,()=>Snd.play('bump',{x:3,z:350})],...[.6,1.7,3.1,3.9,5.4,6.6].map(s=>[s,()=>O.bellAt(-.4,330+s*2.9,.42+s*.05)]),[7.6,()=>Snd.play('heart',.8)],[8.35,()=>O.bellAt(-1.5,358,.95)]], drone:[[0,[52,55,104,155.6],.06,1],[6.8,[51.9,55,58.3,103.8],.11,1]] },
     // Goods inward.
-    assay:{secs:7.6,in_:.6,out:.7,rain:true,stand:k=>k<.42?[-263,-98.6]:[-270.7,-102.3],
-      draw(q,k,t){ O.look([mix(-260.8,-262.6,ease(k)),mix(1.5,1.66,k),mix(-97.7,-98.7,ease(k))],[mix(-276,-272.4,ease(k*1.2)),mix(1.6,1.75,k),mix(-101.6,-103.4,ease(k))],0,mix(52,45,ease(k)));
-        const d=9.4*ease(Math.min(1,q/6)*.94+.03), x=-284.6+d, z=-99.4-ease((x+278)/5)*.9, yaw=Math.PI/2+.32*ease((x+279)/4)*(1-ease((x+275.6)/1.4)*.4); O.haul(x,z,yaw,d,1-ease((q-5.1)/.8),t); const v=O.clerk(), open=ease((q-3.2)/.8); v.g.visible=q>3.15; Figures.put(v,-271.9,.06,-104.5+open*.45,-.6); v.g.visible=q>3.15; v.parts.rightArm.rotation.x=-.9*open; v.parts.leftArm.rotation.x=-.25; v.parts.headPivot.rotation.x=.12; O.show(O.vig,.3); lamps(t); },
+    assay:{secs:7.6,in_:.6,out:.7,rain:true,stand:k=>k<.28?[-265,-100.5]:[-270.7,-102.3],
+      draw(q,k,t){ O.look([mix(-264.5,-266.0,ease(k)),mix(1.5,1.66,k),mix(-99.5,-100.2,ease(k))],[mix(-276,-272.4,ease(k*1.2)),mix(1.6,1.75,k),mix(-101.6,-103.4,ease(k))],0,mix(52,45,ease(k)));
+        const d=9.4*ease(Math.min(1,q/6)*.94+.03), x=-284.6+d, z=-99.4-ease((x+278)/5)*.9, yaw=Math.PI/2+.32*ease((x+279)/4)*(1-ease((x+275.6)/1.4)*.4); O.haul(x,z,yaw,d,1-ease((q-5.1)/.8),t); const v=O.clerk(), open=ease((q-3.2)/.8); if(q>3.15){ Figures.put(v,-271.9,.06,-104.5+open*.45,-.6); v.parts.rightArm.rotation.x=-.9*open; v.parts.leftArm.rotation.x=-.25; v.parts.headPivot.rotation.x=.12; } else v.g.visible=false; O.show(O.vig,.3); lamps(t); },
       cues:[[.2,()=>Snd.play('wheel',{x:-283,z:-99})],[1.1,()=>Snd.play('wheel',{x:-281,z:-99})],[2.1,()=>Snd.play('wheel',{x:-279,z:-99})],[3.1,()=>Snd.play('latch',{x:-271.6,z:-104})],[3.4,()=>Snd.play('wheel',{x:-277,z:-99})],[5.2,()=>Snd.play('bump',{x:-275,z:-100})]], drone:[[0,[49,73.4,98,123.5],.07,1.5],[5.5,[49,73.4,98,146.8],.03,2]] },
     // Dark, and somebody is sewing.
     needle:{secs:6.7,in_:.01,out:.01,dark:true,stand:()=>[-271.6,-108.4],
@@ -86,7 +86,7 @@
   // ---- waking up. You are on the long table. It is not your first time on a table.
   const HEAD=[-271.72,1.16,-110.2], BY=[-270.35,-111.35], STAND=[-269.7,-108.7], OUT_YAW=Math.PI-.42;
   // how: undefined after the film, 'quick' for somebody who would rather not watch it.
-  O.wake=how=>{ lend(); S.opening.begun=1; const rec=World.halls['The Cold Assay'].rec; Move.to(...STAND); E.look(OUT_YAW,0); run={kind:'wake',t:how==='quick'?2.2:0,last:now(),phase:'open',rec,bars:how==='quick'?0:1}; O.show(O.black,0); O.show(O.hintEl,0); O.candle(true); Snd.play('breath'); if(how==='quick')form(true); wake(0); };
+  O.wake=how=>{ lend(); if(saved){ scene.fog.density=saved.fog; if(P.canon.rain)P.canon.rain.forced=saved.rain; } S.opening.begun=1; const rec=World.halls['The Cold Assay'].rec; Move.to(...STAND); E.look(OUT_YAW,0); run={kind:'wake',t:how==='quick'?2.2:0,last:now(),phase:'open',rec,bars:how==='quick'?0:1}; O.show(O.black,0); O.show(O.hintEl,0); O.candle(true); Snd.play('breath'); if(how==='quick')form(true); wake(0); };
   // What was under the sheet on it was you.
   function wake(d){ const r=run; if(!r.hold)r.t+=d; const t=r.t, f=O.clerk(), p=f.parts; if(P.interior()!==r.rec&&t>4){ done(); return; } player.x=STAND[0]; player.z=STAND[1]; player.vy=0;
     // He comes in over you from the side, looks, and then stands back up with the paper.
@@ -108,7 +108,7 @@
     terms:()=>[(ex.said?ex.said+'</p><p class="op-say">':'')+'“It is '+L.money(S.debt.amt)+'. The first reckoning is on day '+S.debt.due+', and we like to see '+L.debt.least()+' of it. Can you pay?”',Object.keys(T.TERMS).map(id=>{ const q=T.TERMS[id]; return {t:q.ask,note:q.note,go(){ T.terms(id); ex.said=q.say; ex.at='leave'; }}; })],
     leave:()=>[(ex.said||'')+' He blots it. “There is work chalked up in the taverns. After the last bell, be indoors. Shall I write down where things are?”',[{t:'“Write it down.”',note:'A short list of first things, one at a time.',go(){ T.guide(); ex.at=null; }},{t:'“I know the city.”',note:'No list. Something to try next, if you ever want it.',go(){ T.know(); ex.at=null; }}]]
   };
-  function form(scene_){ if(!UI.acts.opsay)UI.acts.opsay=i=>choose(+i); const o=T.O(); ex={at:scene_?'hello':'past',said:'',scene:scene_,since:now()}; if(run?.kind==='wake')run.phase='form'; if(ex.at==='past'&&o.past)return;
+  function form(scene_){ if(!UI.acts.opsay)UI.acts.opsay=i=>choose(+i); const o=T.O(); ex={at:scene_?'hello':'past',said:'',scene:scene_,since:now()}; if(ex.at==='past'&&o.past)return; if(run?.kind==='wake')run.phase='form';
     UI.open({id:'opening',small:true,locked:!!scene_,title:'Clerk Ansgar Vole',sub:scene_?'The Cold Assay':'He has kept the form.',body:()=>{ const [t,c]=STEPS[ex.at](); return say(t)+'<div class="op-picks">'+c.map((q,i)=>'<button type="button" class="lb wide" data-do="opsay" data-a="'+i+'"><kbd>'+(i+1)+'</kbd><span>'+q.t+(q.good||q.bad||q.note?'<small>'+(q.good?'<em class="up">'+q.good+'</em> ':'')+(q.bad?'<em class="down">'+q.bad+'</em>':'')+(q.note||'')+'</small>':'')+'</span></button>').join('')+'</div>'; },
       after:()=>{ if(ex.scene){ if(['hello','terms','leave'].includes(ex.at)){ O.bill.innerHTML=paper(); O.bill.classList.add('on'); O.show(O.bill,1); } else { O.bill.classList.remove('on'); O.show(O.bill,0); } } },
       key:e=>{ const m=/^(?:Digit|Numpad)([1-9])$/.exec(e.code); if(m){ if(!e.repeat)choose(m[1]-1); return true; } if(e.code==='Escape'){ if(ex.scene)leave(); else return false; return true; } return !!ex.scene&&!/^F\d/.test(e.code)&&!e.ctrlKey&&!e.metaKey&&e.code!=='Tab'&&e.code!=='Enter'&&e.code!=='Space'; },

@@ -98,7 +98,7 @@ const Move=(()=>{
     M.slow+=(1-M.slow)*Math.min(1,dt*2.5);
   };
   M.freeze=s=>{ M.hold=Math.max(M.hold,P.now()+s); };
-  M.to=(x,z)=>{ player.x=x; player.z=z; player.y=P.surfaceAt(x,z); player.vy=0; player.onGround=true; lx=x; lz=z; };
+  M.to=(x,z,y)=>{ player.x=x; player.z=z; player.y=P.surfaceAt(x,z,y); player.vy=0; player.onGround=true; lx=x; lz=z; };
   return M;
 })();
 // Somewhere near (x, z) a body can stand. In a room, inside it.

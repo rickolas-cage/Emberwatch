@@ -98,5 +98,6 @@ S.WONDERS=[
   ['weeper',-8,-342.5,2.26],['gibbet',356.5,8,-2.46],['helm',-363.5,8,2.33],['lodge',271,243,-1.42],['king',-233.5,281.5,3.12],['shell',-72.5,360.5,2.24],
   ['balance',253.5,267,-3.07],['crystal',-296.5,-197.5,-2.09],['door',-188,316,-2.38],['dial',56.5,-363.5,1.2]];
 const built={}; let tris=0; const count=()=>{ let n=0; for(const k in bins)for(const g of bins[k])n+=(g.index?g.index.count:g.attributes.position.count)/3; return n; }, before=count();
-for(const [what,x,z,ry] of S.WONDERS){ if(!S.fits(what,x,z,2,{pad:1.9}))continue; const b=S.bench(x,0,z,ry); W[what](b); b.done(); built[what]=(built[what]||0)+1; }
+const WR={crystal:2.35,dial:2.45,hearse:2.6,boat:2.5,pillory:2.15,shell:2.6,lodge:2.35};
+for(const [what,x,z,ry] of S.WONDERS){ if(!S.fits(what,x,z,WR[what]||2,{pad:1.9}))continue; const b=S.bench(x,0,z,ry); W[what](b); b.done(); built[what]=(built[what]||0)+1; }
 R.wonders=built; R.wonderTris=Math.round(count()-before);

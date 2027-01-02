@@ -147,7 +147,7 @@ const Weather=(()=>{
   // where you have cut a hole; and more than usual in a flood.
   E.waterDepthAt=(x,z)=>{ const d=depthAt(x,z); if(!on())return d; if(frozen()&&!near(x,z,2.4))return 0; return extra?Math.max(d,extra(x,z)):d; };
   const rainOf=P.rainLevel; P.rainLevel=()=>on()&&holes.length&&frozen()&&near(player.x,player.z,9)?Math.max(rainOf(),1.1):rainOf();
-  function push(dx,dz){ if(P.interior())return; const nx=player.x+dx,nz=player.z+dz, y=player.y, ok=(x,z)=>!P.colliderBlocked(x,z,.44)&&P.surfaceAt(x,z,y)>y-.9; if(ok(nx,player.z))player.x=nx; if(ok(player.x,nz))player.z=nz; }
+  function push(dx,dz){ if(P.interior())return; const nx=player.x+dx,nz=player.z+dz, y=player.y, ok=(x,z)=>!P.colliderBlocked(x,z,E.CONFIG.playerRadius)&&P.surfaceAt(x,z,y)>y-.9; if(ok(nx,player.z))player.x=nx; if(ok(player.x,nz))player.z=nz; }
   function ground(t,dt){
     const ice=frozen(), outside=!P.interior()&&Arenas.here()==='street'; let vx=(player.x-lx)/Math.max(dt,.001), vz=(player.z-lz)/Math.max(dt,.001); if(Math.hypot(vx,vz)>26||!outside){ vx=vz=sx=sz=0; }
     if(ice&&outside){ const d=depthAt(player.x,player.z), level=E.terrainAt(player.x,player.z)+d, on_=d>.04&&player.y<level+.02; const skate=L.has('skates');
