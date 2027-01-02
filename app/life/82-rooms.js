@@ -85,10 +85,72 @@ const Locks=(()=>{
 })();
 // ---- pockets -------------------------------------------------------------------------------
 const Pockets=(()=>{
-  const day={}; Ext.fresh.push(()=>{ for(const k in day)delete day[k]; });
   function odds(v){ const g=v.g.position, yaw=v.g.rotation.y, dx=player.x-g.x, dz=player.z-g.z, c=(Math.sin(yaw)*dx+Math.cos(yaw)*dz)/(Math.hypot(dx,dz)||1); return L.clamp(.5-c*.32-Sense.here()*.14+(L.graft('thirdhand')?.27:0)+(FX.on('veil')?.5:0)-L.heat(World.wardHere())/260,.05,.97); }
-  function pick(v){ const p=odds(v); day[v.name]=S.day; const w=L.wardOf(P.wardAt(v.homeX,v.homeZ)).wealth, r=Math.random; if(r()<p){ const c=Math.round((2+r()*11)*w); L.earn(c,'theft'); let extra=''; if(r()<.24){ const id=L.pick(['ring','bandage','violet','emberleaf','goldwatch','cider'].slice(0,w>1.1?6:4),r); if(L.give(id,1))extra=' and '+L.item(id).name; } Sound.play('coin'); say(L.money(c)+extra+', still warm.',2600); L.market.act('theft',.3); const seen=Sense.witnesses(16).filter(o=>o!==v); if(seen.length)Trouble.crime('theft',World.wardHere(),7,seen); }
-    else { Sound.play('shout',{x:v.g.position.x,y:1.6,z:v.g.position.z}); say(v.name+': “That is my pocket. THAT IS MY POCKET.”',3600); L.like(v.name,-28,'pocket'); L.likeKin(v.name,-6); Trouble.crime('theft',World.wardHere(),11,[]); S.bounty+=8; v.pauseLeft=0; Watchmen.alert(player.x,player.z); } }
-  function offers(){ if(!crouch.on||P.interior()||UI.isOpen())return []; let best=null,bd=2.4*2.4; for(const v of E.villagers){ if(v.indoors||v.talking||day[v.name]===S.day||S.hollow[v.name])continue; const g=v.g.position,d=(g.x-player.x)**2+(g.z-player.z)**2; if(d<bd){ bd=d; best=v; } } return best?[{x:best.g.position.x,z:best.g.position.z,r:2.4,label:'pick '+best.name+'’s pocket ('+Math.round(odds(best)*100)+'%)',button:'STEAL',act:()=>pick(best)}]:[]; }
-  return {offers,pick,odds};
+  const N=L.neighbours;
+  const near=v=>!v.child&&on()&&crouch.on&&!P.interior()&&!v.indoors&&!v.talking&&v.g.visible&&
+    dist(v.g.position.x,v.g.position.z)<2.4&&N.eligible(v.name)&&P.npcPathClear(player.x,player.z,v.g.position.x,v.g.position.z,.05);
+  const eyes=v=>Sense.witnesses(16).filter(o=>o!==v);
+  const watching=seen=>seen.length?seen[0].name+(seen.length>1?' and '+(seen.length-1)+' more':'')+' watching':'No witnesses in sight';
+  const risk=(v,kind)=>L.clamp(odds(v)-(kind==='token'?.19:0),.03,.97);
+  let target=null;
+  function pick(v){
+    if(!near(v)||UI.isOpen())return;
+    target=v; v.pauseLeft=Math.max(v.pauseLeft||0,.4);
+    const n=v.name, {btn}=UI;
+    UI.open({id:'pockets',small:true,title:n,sub:'One reach before the morning bell',closed:()=>{target=null;},body:()=>{
+      const seen=eyes(v);
+      const line=(kind,label,hint,disabled=false)=>'<div class="card">'+btn(label,'reachPocket',kind,'',disabled)+'<small>'+hint+'</small></div>';
+      return '<div class="common-head">'+Circle.face(n)+'<div><b class="'+(seen.length?'down':'up')+'">'+
+        L.esc(watching(seen))+
+        '</b><p>Odds of slipping past the owner. A witness can still report you.</p></div></div>'+
+        line('coin','Lift the purse · '+Math.round(100*risk(v,'coin'))+'%','Loose cinders and sometimes a little extra.')+
+        (N.missing(n)?'':line('token','Unfasten '+N.token(n)[0]+' · '+Math.round(100*risk(v,'token'))+'%','Mother Sump pays '+L.money(N.price(n))+'. The owner will miss it.'))+
+        line('leave','Slip in 5 cinders','An anonymous gift. They will find it tomorrow.',S.coin<5)+btn('Walk away','close');
+    }});
+  }
+  // A moving crowd can change the odds. Refresh the readout without replacing
+  // focused buttons, and always check reach again before charging an attempt.
+  let last=0;
+  P.hooks.frame.push(t=>{
+    if(!target||!UI.isOpen('pockets')||t-last<.2)return;
+    last=t;
+    if(!near(target)){ UI.close(); say('Out of reach. Nothing taken.'); return; }
+    target.pauseLeft=Math.max(target.pauseLeft||0,.4);
+    const buttons=UI.body.querySelectorAll('[data-do="reachPocket"]');
+    for(const b of buttons)if(b.dataset.a!=='leave')b.textContent=b.textContent.replace(/\d+%$/,Math.round(100*risk(target,b.dataset.a))+'%');
+    const seen=eyes(target), label=UI.body.querySelector('.common-head b');
+    label.className=seen.length?'down':'up';
+    label.textContent=watching(seen);
+  });
+  function offers(){
+    if(!crouch.on||P.interior()||UI.isOpen())return [];
+    let best=null,bd=2.4;
+    for(const v of E.villagers){
+      const d=dist(v.g.position.x,v.g.position.z);
+      if(d<bd&&near(v)){bd=d;best=v;}
+    }
+    return best?[{x:best.g.position.x,z:best.g.position.z,r:2.4,bias:.2,label:'inspect '+best.name+'’s pocket',button:'LOOK',act:()=>pick(best)}]:[];
+  }
+  function reach(kind){
+    const v=target;
+    if(!v||!UI.isOpen('pockets'))return;
+    if(!near(v)){UI.close();return;}
+    const n=v.name, seen=eyes(v), ward=World.wardHere();
+    const result=N.reach(n,kind,risk(v,kind),L.wardOf(P.wardAt(v.homeX,v.homeZ)).wealth);
+    if(!result)return;
+    UI.close();
+    if(result==='left'){ say('Five cinders tucked into the lining.'); return; }
+    if(result==='caught'){
+      Sound.play('shout',{x:v.g.position.x,y:1.6,z:v.g.position.z});
+      Trouble.crime('theft',ward,11,seen); v.pauseLeft=0; Watchmen.alert(player.x,player.z);
+      say(n+': “That is my pocket. THAT IS MY POCKET.”',3600);
+    }else{
+      Sound.play('coin');
+      if(seen.length)Trouble.crime('theft',ward,7,seen);
+      say((result==='taken'?'You took '+N.token(n)[0]+'. Check Work in the ledger.':result)+(seen.length?' '+seen[0].name+' saw you.':''),4200);
+    }
+    L.save();
+  }
+  // UI is installed after the street systems.
+  return {offers,pick,odds,reach};
 })();

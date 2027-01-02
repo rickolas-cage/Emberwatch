@@ -103605,6 +103605,13 @@ body:has(#mtRace.on) #opSide{visibility:hidden}
 .life-panel canvas.decor-keys{width:100%!important;height:auto!important;display:block;border:1px solid #4d4326;cursor:pointer}
 .decor-spoons{text-align:center;font-size:38px;letter-spacing:8px}.decor-spoons span{filter:grayscale(1) brightness(.4)}.decor-spoons span.on{filter:none}
 body.decor-on #decorSay{top:24%;bottom:auto}
+
+.life-panel .common-head{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:10px 0;border-block:1px solid #87704477}
+.life-panel .common-head .soc-face{width:68px;height:76px;object-fit:contain;flex:none}
+.life-panel .common-head b{color:#ead292}
+.life-panel .common-head p{margin:5px 0 0}
+.life-panel .common-head b.down{color:#f09b77}
+.life-panel .common-head b.up{color:#abd69a}
 </style>
 <script>
 (function(){
@@ -108052,6 +108059,143 @@ L.marks.LIST.push(
   ['onenote','It was one long note','Stand still out of doors in the Still Hours, and listen to all of it',()=>!!S.counts.listened,60],
   ['byear','By ear','Know fifteen of the city’s tunes',()=>Object.keys(S.music?.heard||{}).length>=15,400]
 );
+// Shared tables and the things people carry. Keep the record with the life,
+// including attempts that failed. A new day starts at the Working Watch.
+L.FRESH.neighbours={invite:null,ate:0,credit:0,pockets:{},gifts:[],kept:{},sold:{},meals:{}};
+L.neighbours=(()=>{
+  const tables={
+    keg:{dish:'Onion broth in a bread heel',food:'bread',line:'“Varn saves the heel for whoever comes last. My father used to walk very slowly down that street.”',answer:'Save the heel for the next arrival',end:'You push the heel to the end of the bench. A wet sleeve reaches out of the steam.'},
+    south:{dish:'Carters’ pie',food:'onions',line:'“Prue has had a whole pie under that cloth since noon. The last coach broke a wheel out by the gate.”',answer:'Wrap two slices for the driver',end:'Prue writes the coach number on the paper. The gravy gets there first.'},
+    finch:{dish:'Pear and rye cakes',food:'rye',line:'“Oriel taught me to draw a bird in the flour. The little one who washes up wants to learn.”',answer:'Give up your seat for a lesson',end:'A row of white birds walks up the counter. The last one has boots.'},
+    way:{dish:'Salt fish and potato soup',food:'saltfish',line:'“Dorrit puts a pebble in the pot for every door that wants a bowl. Count the stones. We’re one short.”',answer:'Fill the last bowl from yours',end:'Dorrit fishes out the last stone. She slips it into your hand, warm from the soup.'},
+    drove:{dish:'Fire-roasted onions in cider',food:'cider',line:'“Hanne pours the last cup for the night herder. He has never once made it in before the bell.”',answer:'Take the last cup out to the rail',end:'A gloved hand takes the cup. A minute later it comes back with a little horse carved into the handle.'}
+  };
+  const stories={
+    bread:'I kept some of my mother’s starter. Walk past my window on baking day and you’ll know just how her house smelled.',
+    rain:'There’s a spot under the west wall where the rain hits seven different roofs. Close your eyes and you’ve got an orchestra.',
+    money:'I like the old coins. See the little boat? If the sail is on the left, a man at Southgate will give you two for it.',
+    graves:'I take charcoal and paper to the old stones. You’d be surprised how many people wanted a picture of their dog on there.',
+    music:'My sister whistles through the gap in her teeth. We used to get into concerts for half price if she promised she wouldn’t.',
+    cats:'There’s a cat who rides the flour cart. Black when she gets on at the mill. White by the time she gets off.',
+    law:'I once saw a watchman fine himself for leaving a gate open. Made his partner sign as witness.',
+    beetles:'You can tell a good racer by the way it hates a straight line. Give it a bend to think about and it flies.',
+    water:'Drop a leaf in the brook above the mill. I know every shortcut down that bank. The leaf still wins.',
+    gossip:'Six people told me I was getting married last spring. Three different weddings. I went to every one.',
+    kin:'We mark the children’s heights on the door. My brother took the whole thing with him when he moved.',
+    work:'I like that first hour when the tools are all where you left them. I get up early so I have it to myself.',
+    books:'I buy the ones with writing in the margins. Two stories for the price of one.',
+    bells:'There’s a little bell on the ridge that rings after the others stop. You hear it best from the north gate.',
+    roads:'I keep a map of all the places where you can sit down on the road to the mill. I’m adding a page for shade.',
+    moon:'My father said the moon followed our cart to keep us safe. I still give it a wave when I get home.'
+  };
+  const tokens=[
+    ['a brass thimble','“My mother tapped it on the table when she wanted quiet. Never had to do it twice.”'],
+    ['a little glass rook','“My brother still owes me the rest of the set.”'],
+    ['a silver ferry token','“It was the last boat across before they built the bridge. I was born halfway over.”'],
+    ['a copper locket','“That dog lived to nineteen. Not a day of it did he come when called.”'],
+    ['a watch with one hand','“My old man took the minute hand off the day he retired.”'],
+    ['a pearl shirt stud','“I wore that to my wedding. The shirt went to pay for supper.”']
+  ];
+  const state=()=>S.neighbours;
+  const adult=n=>!!n&&!S.hollow[n]&&!L.soc.who(n).young;
+  const table=n=>Object.keys(tables)[L.hash(n,'table')%5];
+  const token=n=>tokens[L.hash(n,'keepsake')%tokens.length];
+  const price=n=>18+L.hash(n,'offer')%20;
+  const eligible=n=>adult(n)&&state().pockets[n]!==S.day;
+  const missing=n=>!!(state().kept[n]||state().sold[n]);
+  const available=n=>adult(n)&&!missing(n)&&L.standing(n)>-15;
+  function invite(n){
+    const s=state();
+    if(!available(n)||s.invite||s.ate===S.day)return false;
+    if(!S.met[n]?.day){
+      (S.met[n]??={}).day=S.day;
+      L.like(n,2,'met');
+    }
+    s.invite={name:n,id:table(n),due:S.day+1};
+    L.note(n+' saved you a place for supper. Check Work in the ledger.');
+    return true;
+  }
+  function supper(id,share){
+    const s=state(),q=s.invite,t=tables[id];
+    if(!q||q.id!==id||q.due<S.day||s.ate===S.day||!available(q.name)||!L.take(t.food))return false;
+    s.invite=null; s.ate=S.day;
+    const n=q.name;
+    s.meals[n]=(s.meals[n]||0)+1;
+    S.belly=Math.min(100,S.belly+(share?24:48)*(L.graft('gullet')?.5:1));
+    L.nerve(share?14:8);
+    L.like(n,share?12:6,share?'shareplate':'supper');
+    if(share){ L.likeKin(n,3); s.credit=S.day+1; }
+    const j=L.soc.knows(n,'love0')?(L.soc.knows(n,'love1')?(s.meals[n]-1)%2:1):0;
+    L.soc.know(n,'love'+j);
+    const topic=L.soc.who(n).loves[j];
+    const end=share?t.end:'You stay until the last chair goes up on the counter.';
+    L.note('Supper with '+n+'. '+(share?'A bowl is paid for tomorrow at any common table.':'You ate your fill.'));
+    return end+' '+L.soc.first(n)+' leans closer. “'+stories[topic]+'”';
+  }
+  function bowl(){
+    const s=state();
+    if(s.credit!==S.day||s.ate===S.day||s.invite)return false;
+    s.credit=0; s.ate=S.day; S.belly=Math.min(100,S.belly+(L.graft('gullet')?18:36)); L.nerve(6); return true;
+  }
+  // The purse and the keepsake compete for the same opportunity.
+  function reach(n,kind,chance,wealth,random=Math.random){
+    const s=state();
+    if(!eligible(n)||!['coin','token','leave'].includes(kind)||kind==='token'&&missing(n))return null;
+    if(kind==='leave'&&!L.pay(5,'gift'))return null;
+    s.pockets[n]=S.day;
+    if(kind==='leave'){ s.gifts.push(n); L.nerve(4); return 'left'; }
+    if(random()>=chance){
+      L.like(n,-28,'pocket'); L.likeKin(n,-6); S.bounty+=8;
+      if(s.invite?.name===n){ s.invite=null; L.note(n+' withdrew the supper invitation.'); }
+      return 'caught';
+    }
+    L.market.act('theft',.3);
+    if(kind==='token'){
+      s.kept[n]=S.day;
+      L.note('You have '+n+'’s keepsake. Return it in person or sell it to Mother Sump.');
+      return 'taken';
+    }
+    const coin=Math.round((2+random()*11)*wealth);
+    L.earn(coin,'theft');
+    let extra='';
+    if(random()<.24){
+      const id=L.pick(['ring','bandage','violet','emberleaf','goldwatch','cider'].slice(0,wealth>1.1?6:4),random);
+      if(L.give(id))extra=' and '+L.item(id).name;
+    }
+    return L.money(coin)+extra+', still warm.';
+  }
+  function settle(n,sell){
+    const s=state();
+    if(!s.kept[n])return false;
+    delete s.kept[n];
+    if(sell){
+      s.sold[n]=S.day;
+      L.earn(price(n),'theft');
+      if(s.invite?.name===n)s.invite=null;
+      L.note('Mother Sump bought '+n+'’s keepsake. Their place at supper stays empty.');
+    }else{
+      L.like(n,-4,'returned');
+      L.note('You gave '+n+' their keepsake back.');
+    }
+    return true;
+  }
+  function repay(n){
+    if(!state().sold[n]||!L.pay(price(n)+8,'restitution'))return false;
+    delete state().sold[n]; L.like(n,-9,'repaid'); return true;
+  }
+  L.mornings.push(()=>{
+    const s=state(),q=s.invite;
+    s.pockets={};
+    for(const n of s.gifts) L.soc.remember(n,'foundcoin');
+    if(s.gifts.length)L.note('Word goes round of cinders sewn into coat linings. Nobody knows who put them there.');
+    s.gifts=[];
+    if(q&&q.due<S.day){
+      s.invite=null; L.like(q.name,-5,'coldplate'); L.note(q.name+' waited for supper. The kitchen has closed.');
+    }
+    if(s.credit===S.day)L.note('Someone paid for your bowl at any common table today.');
+  });
+  return {tables,stories,state,table,token,price,eligible,missing,available,invite,supper,bowl,reach,settle,repay};
+})();
 // ---- how a life begins, and what there is to try ------------------------------------------------
 // Who you were before the road, what the clerk lets you do about the bill, the
 // first day's short list, what comes after it, and the one line said the first
@@ -108586,6 +108730,12 @@ L.soc=(()=>{
   // ---- what they remember of you
   // [how it is put in the book, in their own words, how bad, does it get about]
   const MEM={
+    supper:['You ate together.','I had to ask them to leave the lamps on. We were still talking.',.55],
+    shareplate:['You shared the last plate.','I remember what you did with that last helping. So does the cook.',.9],
+    coldplate:['You missed supper.','I kept your place until they needed the chair.',-.6],
+    returned:['You returned their keepsake.','It was the taking that hurt. I am glad you brought it back.',-.45],
+    repaid:['You paid for what you sold.','I have the money. I would rather have the thing.',-.85],
+    foundcoin:['They found the coins you left.','Five cinders in my lining. I have mended that coat every winter. I know when a pocket is new.',.5],
     met:['You met.'],robbed:['You went through their house.','You went through my drawers. I found one of your hairs in the spoons.',-1,'robbed'],pocket:['You had a hand in their pocket.','I still feel for my purse when I see you.',-1,'pocket'],lean:['You leaned on them for a debt.','You took it out of the sock. You know what was in that sock.',-1,'leaned'],debt:['You collected a debt from them.','You stood there while I counted it. I counted it twice.',-.4],
     kindness:['You paid what they owed.','You paid it. I never asked you why. I am not going to.',1,'paid'],evicted:['You put them out of their house.','I walk past it. You have not even changed the curtains.',-1,'evicted'],saved:['You got them out of a fire.','I still smell of smoke. I do not mind it.',1,'saved'],left:['You left them in a fire and took the spoons.','I was coughing. You were counting spoons.',-1,'left'],
     gift:['You gave them something.','I still have it. It is on the shelf where I can see it.',.6],hot:['You gave them something of their sister’s.','You gave me my own sister’s things. I had to give them back to her.',-.8,'hot'],shared:['You shared a smoke under the eaves.','We stood under the eaves that time. I think about the eaves.',.6],leaf:['You sold them leaf.','That leaf of yours. I watched the wall for an hour. It was a good wall.',.3],stole:['They caught you stealing.','I turn my sleeves out when I see you. Then I remember that it was your sleeves.',-.8,'stole'],
@@ -110060,12 +110210,74 @@ const Locks=(()=>{
 })();
 // ---- pockets -------------------------------------------------------------------------------
 const Pockets=(()=>{
-  const day={}; Ext.fresh.push(()=>{ for(const k in day)delete day[k]; });
   function odds(v){ const g=v.g.position, yaw=v.g.rotation.y, dx=player.x-g.x, dz=player.z-g.z, c=(Math.sin(yaw)*dx+Math.cos(yaw)*dz)/(Math.hypot(dx,dz)||1); return L.clamp(.5-c*.32-Sense.here()*.14+(L.graft('thirdhand')?.27:0)+(FX.on('veil')?.5:0)-L.heat(World.wardHere())/260,.05,.97); }
-  function pick(v){ const p=odds(v); day[v.name]=S.day; const w=L.wardOf(P.wardAt(v.homeX,v.homeZ)).wealth, r=Math.random; if(r()<p){ const c=Math.round((2+r()*11)*w); L.earn(c,'theft'); let extra=''; if(r()<.24){ const id=L.pick(['ring','bandage','violet','emberleaf','goldwatch','cider'].slice(0,w>1.1?6:4),r); if(L.give(id,1))extra=' and '+L.item(id).name; } Sound.play('coin'); say(L.money(c)+extra+', still warm.',2600); L.market.act('theft',.3); const seen=Sense.witnesses(16).filter(o=>o!==v); if(seen.length)Trouble.crime('theft',World.wardHere(),7,seen); }
-    else { Sound.play('shout',{x:v.g.position.x,y:1.6,z:v.g.position.z}); say(v.name+': “That is my pocket. THAT IS MY POCKET.”',3600); L.like(v.name,-28,'pocket'); L.likeKin(v.name,-6); Trouble.crime('theft',World.wardHere(),11,[]); S.bounty+=8; v.pauseLeft=0; Watchmen.alert(player.x,player.z); } }
-  function offers(){ if(!crouch.on||P.interior()||UI.isOpen())return []; let best=null,bd=2.4*2.4; for(const v of E.villagers){ if(v.indoors||v.talking||day[v.name]===S.day||S.hollow[v.name])continue; const g=v.g.position,d=(g.x-player.x)**2+(g.z-player.z)**2; if(d<bd){ bd=d; best=v; } } return best?[{x:best.g.position.x,z:best.g.position.z,r:2.4,label:'pick '+best.name+'’s pocket ('+Math.round(odds(best)*100)+'%)',button:'STEAL',act:()=>pick(best)}]:[]; }
-  return {offers,pick,odds};
+  const N=L.neighbours;
+  const near=v=>!v.child&&on()&&crouch.on&&!P.interior()&&!v.indoors&&!v.talking&&v.g.visible&&
+    dist(v.g.position.x,v.g.position.z)<2.4&&N.eligible(v.name)&&P.npcPathClear(player.x,player.z,v.g.position.x,v.g.position.z,.05);
+  const eyes=v=>Sense.witnesses(16).filter(o=>o!==v);
+  const watching=seen=>seen.length?seen[0].name+(seen.length>1?' and '+(seen.length-1)+' more':'')+' watching':'No witnesses in sight';
+  const risk=(v,kind)=>L.clamp(odds(v)-(kind==='token'?.19:0),.03,.97);
+  let target=null;
+  function pick(v){
+    if(!near(v)||UI.isOpen())return;
+    target=v; v.pauseLeft=Math.max(v.pauseLeft||0,.4);
+    const n=v.name, {btn}=UI;
+    UI.open({id:'pockets',small:true,title:n,sub:'One reach before the morning bell',closed:()=>{target=null;},body:()=>{
+      const seen=eyes(v);
+      const line=(kind,label,hint,disabled=false)=>'<div class="card">'+btn(label,'reachPocket',kind,'',disabled)+'<small>'+hint+'</small></div>';
+      return '<div class="common-head">'+Circle.face(n)+'<div><b class="'+(seen.length?'down':'up')+'">'+
+        L.esc(watching(seen))+
+        '</b><p>Odds of slipping past the owner. A witness can still report you.</p></div></div>'+
+        line('coin','Lift the purse · '+Math.round(100*risk(v,'coin'))+'%','Loose cinders and sometimes a little extra.')+
+        (N.missing(n)?'':line('token','Unfasten '+N.token(n)[0]+' · '+Math.round(100*risk(v,'token'))+'%','Mother Sump pays '+L.money(N.price(n))+'. The owner will miss it.'))+
+        line('leave','Slip in 5 cinders','An anonymous gift. They will find it tomorrow.',S.coin<5)+btn('Walk away','close');
+    }});
+  }
+  // A moving crowd can change the odds. Refresh the readout without replacing
+  // focused buttons, and always check reach again before charging an attempt.
+  let last=0;
+  P.hooks.frame.push(t=>{
+    if(!target||!UI.isOpen('pockets')||t-last<.2)return;
+    last=t;
+    if(!near(target)){ UI.close(); say('Out of reach. Nothing taken.'); return; }
+    target.pauseLeft=Math.max(target.pauseLeft||0,.4);
+    const buttons=UI.body.querySelectorAll('[data-do="reachPocket"]');
+    for(const b of buttons)if(b.dataset.a!=='leave')b.textContent=b.textContent.replace(/\d+%$/,Math.round(100*risk(target,b.dataset.a))+'%');
+    const seen=eyes(target), label=UI.body.querySelector('.common-head b');
+    label.className=seen.length?'down':'up';
+    label.textContent=watching(seen);
+  });
+  function offers(){
+    if(!crouch.on||P.interior()||UI.isOpen())return [];
+    let best=null,bd=2.4;
+    for(const v of E.villagers){
+      const d=dist(v.g.position.x,v.g.position.z);
+      if(d<bd&&near(v)){bd=d;best=v;}
+    }
+    return best?[{x:best.g.position.x,z:best.g.position.z,r:2.4,bias:.2,label:'inspect '+best.name+'’s pocket',button:'LOOK',act:()=>pick(best)}]:[];
+  }
+  function reach(kind){
+    const v=target;
+    if(!v||!UI.isOpen('pockets'))return;
+    if(!near(v)){UI.close();return;}
+    const n=v.name, seen=eyes(v), ward=World.wardHere();
+    const result=N.reach(n,kind,risk(v,kind),L.wardOf(P.wardAt(v.homeX,v.homeZ)).wealth);
+    if(!result)return;
+    UI.close();
+    if(result==='left'){ say('Five cinders tucked into the lining.'); return; }
+    if(result==='caught'){
+      Sound.play('shout',{x:v.g.position.x,y:1.6,z:v.g.position.z});
+      Trouble.crime('theft',ward,11,seen); v.pauseLeft=0; Watchmen.alert(player.x,player.z);
+      say(n+': “That is my pocket. THAT IS MY POCKET.”',3600);
+    }else{
+      Sound.play('coin');
+      if(seen.length)Trouble.crime('theft',ward,7,seen);
+      say((result==='taken'?'You took '+N.token(n)[0]+'. Check Work in the ledger.':result)+(seen.length?' '+seen[0].name+' saw you.':''),4200);
+    }
+    L.save();
+  }
+  // UI is installed after the street systems.
+  return {offers,pick,odds,reach};
 })();
 // ---- the Northwatch, on foot ---------------------------------------------------------------
 const Watchmen=(()=>{
@@ -110306,18 +110518,20 @@ const People=(()=>{
   const word=v=>v>=70?'would open the door to you at any hour':v>=40?'is glad to see you':v>=15?'knows your face, and does not mind it':v>-15?'has no opinion of you':v>-45?'moves their purse to the other side':'would like you to be somewhere else';
   function choices(npc){ if(!on())return []; const name=npc.name, st=L.standing(name), m=memo(name), out=[];
     if(S.hollow[name]){ setTimeout(()=>P.writeDialogue(npc,'Nobody','They stop when you stop. There is a face, and it is turned toward you, and nobody has it.\n\nAfter a while they walk on, because walking is what they were doing.',[back()]),0); return []; }
-    if(st<=-45||L.strange()>55&&L.unit(S.seed,S.day,name)<.55){ setTimeout(()=>P.writeDialogue(npc,'Not today',st<=-45?name+' looks at you once. “I know what you did. We all do. Walk.”':name+' looks at your hands, or where your hands used to be, and remembers somewhere they have to be.',[...(L.soc.who(name).young?[]:[{label:st<=-45?'Stand there until they will hear you':'Talk to them anyway',action:()=>Circle.open(name,'us')}]),back()]),0); return []; }
+    const neighbour=CommonTable.choice(npc);
+    if(st<=-45||L.strange()>55&&L.unit(S.seed,S.day,name)<.55){ setTimeout(()=>P.writeDialogue(npc,'Not today',st<=-45?name+' looks at you once. “I know what you did. We all do. Walk.”':name+' looks at your hands, or where your hands used to be, and remembers somewhere they have to be.',[...(neighbour&&L.neighbours.missing(name)?[neighbour]:[]),...(L.soc.who(name).young?[]:[{label:st<=-45?'Stand there until they will hear you':'Talk to them anyway',action:()=>Circle.open(name,'us')}]),back()]),0); return []; }
     if(!m.day){ m.day=S.day; L.like(name,2,'met'); if(!L.graft('gravesight'))L.nerve(3); } else if(m.talk!==S.day){ m.talk=S.day; L.like(name,1,'talk'); if(!L.graft('gravesight'))L.nerve(2); }
     for(const J of L.jobs.wants('debt',{who:name}))out.push({label:'“You owe '+J.amt+' cinders.”',action:()=>debt(npc,J)});
     for(const J of L.jobs.wants('name',{who:name}))out.push({label:'Open the bell jar',action:()=>jar(npc,J)});
     // The city’s own questions come first in the list; talking properly goes above them.
     if(L.soc.who(name).young)out.push({label:'Say hello',action:()=>P.writeDialogue(npc,'Hello',name+L.pick([' shows you a snail. It is called Snail. It is doing very well.',' asks how tall you were when you were small. You do not know. They are disappointed in you.',' is counting carts. You are not a cart. You are asked to stand somewhere else.',' tells you that the moon follows them home. You say that it does that to you, too. They look at you as if that were impossible.'],Math.random),[back()])});
     else { out.unshift({label:'Talk a while',action:()=>Circle.open(name)}); setTimeout(()=>raise(npc),0); }
+    if(neighbour)out.push(neighbour);
     out.push({label:'Give them something',action:()=>gift(npc)});
     out.push({label:'Ask about prices'+(npc.smokes?', or leaf':''),action:()=>trade(npc)});
     return out; }
   // Puts “Talk a while” at the top, and learns from the panel what they do for a living.
-  function raise(npc){ const box=document.getElementById('dialogueChoices'), b=box&&[...box.children].find(q=>q.textContent==='Talk a while'); if(b){ box.prepend(b); b.focus(); } const role=document.getElementById('dialoguePlace')?.textContent.split(' · ')[0]; if(role&&on())L.soc.P(npc.name).role=role; }
+  function raise(npc){ const box=document.getElementById('dialogueChoices'), b=box&&[...box.children].find(q=>q.textContent==='Talk a while'); if(b){ const next=b.nextElementSibling; if(next?.textContent.includes('supper')||next?.textContent.includes('keepsake'))box.prepend(next); box.prepend(b); b.focus(); } const role=document.getElementById('dialoguePlace')?.textContent.split(' · ')[0]; if(role&&on())L.soc.P(npc.name).role=role; }
   function trade(npc){ const name=npc.name, st=L.standing(name), m=memo(name), out=[]; if(m.rum!==S.day)out.push({label:'Ask what they have heard about prices',action:()=>{ m.rum=S.day; if(st<-10&&Math.random()<.5){ P.writeDialogue(npc,'Prices',name+' shrugs. “Ask someone who likes you.”',[back()]); return; } const r=L.market.rumour(name,.68+Math.min(.22,Math.max(0,st)*.003)); P.writeDialogue(npc,'What they have heard','“'+tip(r,npc)+'”\n\nRumours are right about three times in four. This one is good until the next Working Watch.',[back()]); }});
     if(npc.smokes&&m.leaf!==S.day&&(L.has('emberleaf')||L.has('rosin')))out.push({label:'Offer to sell them leaf',action:()=>leaf(npc)}); P.writeDialogue(npc,'Business',out.length?name+' looks up the street, and down it. “Is this business?” they say. “I am not dressed for business.”':'“That is all I have got,” says '+name+'. “Try me tomorrow. I may have heard something, or made it up.”',[...out,back()]); }
   const tip=(r,npc)=>{ const n=r.name, up=r.up; return L.pick(up?[L.cap(n)+'? I would buy before the bell, if I had anything to buy it with.','They are going to want '+n+' tomorrow. My cousin is already hiding hers.',L.cap(n)+' is going up. You did not hear it from me, and I did not hear it from anyone good.']:['Sell your '+n+' tonight. Sell it to someone you dislike.','There is a deal of '+n+' coming, more than anyone wants. That is all I know.','I would not be caught holding '+n+' at the next bell.'],Math.random); };
@@ -119265,6 +119479,175 @@ Ext.out.Stage=Stage;
   C.home=home;
   acts.sochdo=k=>{ const r=V.together(k); if(!r)return; hm=r.again?'You have done that tonight. They would do it again.':r.need?'There is nothing in the house to eat. They look at the shelf, and you look at the shelf.':r.text; if(k==='dance'&&r.text)[0,4,7,4].forEach((q,i)=>C.voice('voice',q,i*.32)); Sound.play('page'); UI.draw(true); }; acts.sochgrief=(k,h)=>{ hm=V.settle(k,h); Sound.play('page'); UI.draw(true); }; acts.sochring=()=>{ const r=V.propose(S.mate); hm=r.text; if(r.ok){ Sound.play('rune'); HUD.title('“Yes”','You will need somewhere to do it.'); } UI.draw(true); };
   acts.sochbed=()=>{ UI.close(true); V.live().warm=L.clamp(V.live().warm+4,0,100); Home.sleep(S.home); }; acts.sochtuck=()=>{ V.live().warm=L.clamp(V.live().warm+2,0,100); L.nerve(6); UI.close(true); say('They say something, quite clearly, to somebody in a dream. It is your name, or it is “ham.”',4200); }; acts.sochdine=()=>C.dinnerPlan(); acts.sochtalk=()=>{ const n=S.mate; UI.close(true); C.open(n,'us',{still:true}); };
+})();
+// From the street to the kitchen, and back to the same person.
+const CommonTable=(()=>{
+  const N=L.neighbours, {btn,acts}=UI, esc=L.esc, state=N.state;
+  const hall=id=>VENUES[id].hall, food=id=>L.item(N.tables[id].food).name;
+  const ingredient=id=>({bread:'a loaf of bread',onions:'a string of onions',cider:'a flask of cider',rye:'a sack of rye',saltfish:'some salt fish'})[N.tables[id].food];
+  const destination=q=>hall(q.id)+' · Common table · Bring '+ingredient(q.id)+' by the end of day '+q.due+'.';
+  const leave={label:'Say goodbye',action:P.closeDialogue,leave:true};
+  function choice(npc){
+    const n=npc.name,s=state();
+    if(L.soc.who(n).young||npc.child)return null;
+    const speak=(title,line,choices=[])=>P.writeDialogue(npc,title,line,[...choices,leave]);
+    const reply=line=>{ L.save(); speak('Between you',line); };
+    if(s.kept[n])return {label:'Return the keepsake',action:()=>{
+      const [item,line]=N.token(n);
+      speak('A familiar shape','You have '+item+'. '+n+' keeps touching the empty pocket.',[
+        {label:'“I took it. I’m sorry.”',action:()=>{ if(N.settle(n,false))reply(line+'\n\nThey put it away in a different pocket.'); }}
+      ]);
+    }};
+    if(s.sold[n])return {label:'Make amends for the keepsake',action:()=>{
+      const price=N.price(n)+8;
+      speak('An empty pocket','“I would have given you money if you’d asked.”\n\nReplacing what you sold costs '+L.money(price)+'.',[
+        {label:'Offer '+L.money(price),action:()=>reply(N.repay(n)?N.token(n)[1]+'\n\nThey take the money. The hurt will take longer.':'You come up short.')}
+      ]);
+    }};
+    if(s.invite?.name===n)return {label:'Where are we having supper?',action:()=>speak('Your place is saved',destination(s.invite))};
+    if(s.invite||s.ate===S.day||!N.available(n))return null;
+    const id=N.table(n);
+    return {label:s.meals[n]?'Share supper again':'Ask about supper',action:()=>{
+      const opening=s.meals[n]?'“Same bench as last time? I’ll put my coat on it.”':'“I’m going to '+hall(id)+'. There’s room beside me if you bring something for the pot.”';
+      speak('A place at the table',opening+'\n\n'+N.tables[id].dish+' at '+hall(id)+'. Bring '+ingredient(id)+' today or tomorrow.',[
+        {label:'“Save me a seat.”',action:()=>reply(N.invite(n)?'“Done. Ask for the common table at the counter.”\n\n'+destination(s.invite)+' Look for the green diamond on your map.':'The table has filled up.')}
+      ]);
+    }};
+  }
+  // A guest waits in the actual hall. The social layer already keeps a
+  // resident off the street while their figure is in a scene.
+  // Each watch brings a different regular. Keep the same company until
+  // the player steps out, even when the bell rings during conversation.
+  const regulars={};
+  for(const {name,npc} of World.folk()){
+    if(npc.child||npc.stay||npc.activityAnchor||npc.sessionAnchor||npc.shop||L.soc.who(name).young)continue;
+    (regulars[N.table(name)]??=[]).push(name);
+  }
+  function regular(id){
+    const names=regulars[id]||[];
+    for(let j=0;j<names.length;j++){
+      const name=names[(S.day*4+S.watch+j)%names.length];
+      if(N.available(name)&&!Circle.peek(name)?.g.visible&&!World.byName.get(name)?.talking)return {id,name};
+    }
+    return null;
+  }
+  let guest=null,visited=null;
+  function clearGuest(){
+    visited=null;
+    if(!guest)return;
+    if(guest.figure.g.visible&&guest.figure.g.position.x===guest.x)Circle.away(guest.name);
+    guest=null;
+  }
+  Ext.clear.push(clearGuest);
+  Ext.fresh.push(clearGuest);
+  function meet(room,q){
+    const counter=Venues.at[q.id];
+    if(!counter||counter.rec!==room||!N.available(q.name)||Circle.peek(q.name)?.g.visible)return;
+    const v=World.byName.get(q.name);
+    if(!v||counter.host===v)return;
+    for(const side of [1,-1])for(const offset of [0,1.6,-1.6]){
+      const [x,z]=clearNear(counter.x+side*2,counter.z+offset,room,.48,2.5);
+      if(P.colliderBlocked(x,z,.4)||Math.hypot(x-counter.x,z-counter.z)<1.4||
+        Math.hypot(x-room.insideX,z-room.insideZ)<1.1)continue;
+      const figure=Circle.put(q.name,x,P.surfaceAt(x,z),z,Math.atan2(player.x-x,player.z-z));
+      guest={room,x,z,figure,name:q.name,id:q.id};
+      return;
+    }
+  }
+  P.hooks.frame.push((t,dt)=>{
+    const room=P.interior(),q=on()&&state().invite;
+    if(visited&&(!on()||visited!==room||guest&&(!guest.figure.g.visible||guest.figure.g.position.x!==guest.x)))clearGuest();
+    if(!room||!on()||Stage.active()||Circle.scene())return;
+    if(visited!==room){
+      visited=room;
+      const id=Object.keys(N.tables).find(k=>Venues.at[k]?.rec===room);
+      if(id){
+        const visitor=q?.id===id?q:regular(id);
+        if(visitor)meet(room,visitor);
+      }
+    }
+    if(!guest)return;
+    const {figure,x,z}=guest;
+    if(dist(x,z)>6)return;
+    const turn=Math.atan2(player.x-x,player.z-z)-figure.g.rotation.y;
+    figure.g.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*4);
+    if(figure.parts.headPivot)figure.parts.headPivot.rotation.x=.045*Math.sin(t*2+figure.phase);
+  });
+  P.hooks.offers.push(room=>{
+    if(!guest||guest.room!==room||!on()||UI.isOpen())return [];
+    const {x,z,name,id}=guest;
+    const ready=state().invite?.name===name;
+    return [{x,z,r:2.5,bias:.6,label:(ready?'join ':'talk to ')+name,button:ready?'SUPPER':'TALK',act:()=>{
+      if(!ready&&(!N.available(name)||state().invite||state().ate===S.day)){
+        Circle.open(name,'talk',{still:true}); return;
+      }
+      Desk.open(id); UI.acts.tab('supper');
+    }}];
+  });
+  acts.reachPocket=Pockets.reach;
+  for(const id in N.tables)(Desk.MORE[id]||(Desk.MORE[id]=[])).unshift(['supper','Common table']);
+  Desk.HALL.supper=id=>{
+    const s=state(),q=s.invite,t=N.tables[id];
+    let h=Desk.noted()+'<h3>'+esc(t.dish)+'</h3>';
+    if(s.ate===S.day)return h+'<p>Your bowl is upside down on the rack. Come back tomorrow.</p>';
+    if(!q){
+      if(s.credit===S.day)h+=btn('Claim the bowl someone paid for','claimBowl','','go');
+      const n=guest?.id===id&&guest.name;
+      if(!n||!N.available(n))return h+'<p>“Find somebody who eats here. Ask about supper when you meet them in the street.”</p>';
+      return h+'<div class="common-head">'+Circle.face(n)+'<div><b>'+esc(n)+'</b><p>“That seat is free. Can you bring '+esc(ingredient(id))+' for the pot?”</p></div></div>'+
+        btn('Talk a while','tableTalk')+' '+btn('Promise to bring '+esc(ingredient(id)),'tablePromise','','go')+
+        '<p class="dim">Bring it before the end of tomorrow. They will wait for you.</p>';
+    }
+    if(q.id!==id)return h+'<p>'+esc(q.name)+' is waiting elsewhere. '+esc(destination(q))+'</p>';
+    if(!N.available(q.name))return h+'<p>That seat is empty. Find '+esc(q.name)+' and make things right first.</p>';
+    const noFood=!L.has(t.food);
+    return h+'<div class="common-head">'+Circle.face(q.name)+'<div><b>'+esc(q.name)+'</b><p>'+esc(t.line)+'</p></div></div>'+
+      '<p>For the pot · '+esc(food(id))+' · carrying '+L.count(t.food)+(noFood?' · Try a '+(t.food==='bread'?'baker':'grocer')+'.':'')+'</p>'+
+      '<div class="card">'+btn('Stay and eat your fill','sitDown','eat','go',noFood)+'<small>A full meal and a long conversation.</small></div>'+
+      '<div class="card">'+btn(esc(t.answer),'sitDown','share','',noFood)+'<small>Half a portion, a closer friendship and a bowl tomorrow at any common table.</small></div>';
+  };
+  function finish(line){
+    if(!line)return;
+    Desk.tell(line); L.save(); Desk.redo('page');
+  }
+  const atDesk=tab=>on()&&UI.isOpen('desk')&&UI.cur.tab===tab;
+  acts.tableTalk=()=>{
+    if(!atDesk('supper')||guest?.id!==UI.cur.venue)return;
+    const n=guest.name; UI.close(); Circle.open(n,'talk',{still:true});
+  };
+  acts.tablePromise=()=>{
+    if(!atDesk('supper')||guest?.id!==UI.cur.venue||!N.invite(guest.name))return;
+    finish('“I’ll keep your place.”');
+  };
+  acts.sitDown=how=>{ if(atDesk('supper'))finish(N.supper(UI.cur.venue,how==='share')); };
+  acts.claimBowl=()=>{ if(atDesk('supper')&&N.bowl())finish('A hot bowl, with the good spoon. Somebody remembers.'); };
+
+  const selling=Desk.HALL.sell;
+  Desk.HALL.sell=id=>{
+    const old=selling(id);
+    if(id!=='fence')return old;
+    return Object.keys(state().kept).map(n=>'<div class="card"><h4>'+esc(n)+' · '+N.token(n)[0]+'</h4><small>Sell it and you lose your place at their table until you make amends.</small>'+
+      btn('Sell for '+L.money(N.price(n)),'sellKeepsake',esc(n))+'</div>').join('')+old;
+  };
+  acts.sellKeepsake=n=>{
+    if(atDesk('sell')&&UI.cur.venue==='fence'&&N.settle(n,true))finish('“It never came through here.” Mother Sump counts out '+L.money(N.price(n))+'.');
+  };
+  const work=UI.PAGES.work;
+  UI.PAGES.work=()=>{
+    const s=state(),q=s.invite;
+    let h=q?'<div class="card"><h4>Supper with '+esc(q.name)+'</h4><small>'+esc(destination(q))+'</small></div>':'';
+    if(s.credit===S.day&&s.ate!==S.day&&!q)h+='<p>A free bowl today at any tavern’s common table.</p>';
+    for(const n of [...Object.keys(s.kept),...Object.keys(s.sold)]){
+      const help=s.kept[n]?'Return it or sell to Mother Sump at the Back of the Moon.':'Offer '+L.money(N.price(n)+8)+' in restitution.';
+      h+='<div class="card"><h4>'+esc(n)+' · '+N.token(n)[0]+'</h4><small>'+help+'</small>'+btn('Mark owner on map','findOwner',esc(n))+'</div>';
+    }
+    return h+work();
+  };
+  acts.findOwner=n=>{ if(N.missing(n)){ L.soc.X().find=n; UI.ledger('map'); } };
+  const place=()=>{ const q=state().invite; return q&&World.halls[hall(q.id)]; };
+  Ext.map.push(()=>{ const d=place(); return d?[[d.x,d.z,'Supper','#64d29d',7]]:[]; });
+  Ext.marks.push(()=>{ const d=place(); return d?[[d.x,d.z,0x64d29d,100]]:[]; });
+  return {choice};
 })();
 // ---- by thumb ------------------------------------------------------------------------------
 // On a glass screen there are no keys, and nearly everything here is on one. So

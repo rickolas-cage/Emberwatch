@@ -1,0 +1,47 @@
+module.exports=({ok,fresh})=>{
+  const {L,W,S}=fresh(318), N=L.neighbours;
+  const names=W.folk().map(v=>v.name).filter(N.available);
+  ok('every favourite has a story at supper',Object.keys(L.soc.TOPICS).every(t=>N.stories[t]));
+  const [a,b,c,d]=names;
+  const nextDay=()=>L.days.bell('labour',true);
+  S.debt.amt=0;
+  ok('the five common tables all have regulars',new Set(names.map(N.table)).size===5);
+  ok('a place is held for just one neighbour',N.invite(a)&&!N.invite(b));
+  const venue=N.table(a), supply=N.tables[venue].food;
+  L.take(supply,L.count(supply));
+  ok('no free portion without ingredients',!N.supper(venue,true)&&N.state().invite.name===a);
+  L.give(supply,2,{force:true});
+  ok('no remote supper or doubled payment',!N.supper(venue==='keg'?'way':'keg',true)&&
+    !!N.supper(venue,true)&&!N.supper(venue,true)&&L.count(supply)===1);
+  ok('conversation reveals a favourite and leaves a memory',L.soc.knows(a,'love0')&&L.soc.P(a).mem.some(q=>q[1]==='shareplate'));
+  ok('a second table cannot be claimed the same day',!N.invite(b)&&!N.bowl());
+  nextDay();
+  ok('sharing pays for one bowl next morning',N.bowl()&&!N.bowl());
+  nextDay();
+  N.invite(b);
+  nextDay();
+  ok('supper can wait overnight',N.state().invite?.name===b);
+  nextDay();
+  ok('a missed promise is remembered',!N.state().invite&&L.soc.P(b).mem.some(m=>m[1]==='coldplate'));
+  const take=n=>N.reach(n,'token',.7,1,()=>0);
+  ok('one chance per resident, even on a failed lift',N.invite(a)&&N.reach(a,'coin',.1,1,()=>.9)==='caught'&&
+    S.bounty>=8&&!N.state().invite&&!take(a));
+  ok('children are excluded',!N.eligible('Nell Red-Sock'));
+  ok('a missing keepsake blocks supper',take(c)==='taken'&&!N.invite(c));
+  const before=S.coin;
+  ok('a fence pays once',N.settle(c,true)&&!N.settle(c,true)&&S.coin===before+N.price(c));
+  ok('restitution costs more than the sale',N.repay(c)&&!N.repay(c)&&!N.missing(c)&&S.coin===before-8);
+  ok('a return closes the sale route',take(d)==='taken'&&N.settle(d,false)&&!N.settle(d,true)&&!N.missing(d));
+  S.coin=4;
+  ok('an unaffordable gift keeps the opportunity open',!N.reach(b,'leave')&&N.eligible(b));
+  S.coin=6;
+  ok('a hidden gift costs exactly five',N.reach(b,'leave')==='left'&&S.coin===1);
+  take(names[5]);N.invite(names[6]);
+  ok('saving preserves the invitation, loot and daily limit',L.save()&&L.load()&&!N.eligible(b)&&N.missing(names[5])&&N.state().invite.name===names[6]);
+  nextDay();
+  ok('the gift turns up and pockets reset',L.soc.P(b).mem.some(m=>m[1]==='foundcoin')&&N.eligible(b)&&!take(names[5]));
+  const old=JSON.parse(JSON.stringify(L.state()));
+  delete old.neighbours;
+  L.mend(old);
+  ok('an existing life gets a clean table and no debts to neighbours',N.state().invite===null&&!N.missing(d)&&N.eligible(c));
+};

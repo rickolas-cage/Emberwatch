@@ -62,6 +62,23 @@ The ledger map shows the route and the compass names each stop.
 
 See [the map editing guide](app/world/README.md) for coordinates and tests.
 
+## Supper and sleight of hand
+
+Choose **Begin a life there** to play with relationships, money and the Watch.
+
+- Ask a resident about supper, or walk into a tavern and meet a regular.
+  Different people come in on different watches. **Ledger → Work** records
+  your promise, the ingredient and the deadline. A green diamond marks the
+  tavern. Bring the ingredient to your guest or choose **Common table** at
+  the counter. Share your portion to earn a bowl the next day.
+- Press **C** to crouch, then **E** near a resident to inspect their pocket.
+  Looking is free. You can leave five cinders, lift a purse or take a keepsake.
+  The odds refer to the owner. Someone else can still report you. You get
+  one attempt per resident until the next morning, even across saves.
+- Find the owner through **Ledger → Work** to return a keepsake. Mother Sump
+  buys them at the Back of the Moon. Selling one costs you the owner's
+  company until you make amends.
+
 ## Save slots
 
 Open **Save slots** from the title screen or **Settings → World**. Your

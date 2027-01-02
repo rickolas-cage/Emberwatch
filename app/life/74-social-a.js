@@ -86,6 +86,12 @@ L.soc=(()=>{
   // ---- what they remember of you
   // [how it is put in the book, in their own words, how bad, does it get about]
   const MEM={
+    supper:['You ate together.','I had to ask them to leave the lamps on. We were still talking.',.55],
+    shareplate:['You shared the last plate.','I remember what you did with that last helping. So does the cook.',.9],
+    coldplate:['You missed supper.','I kept your place until they needed the chair.',-.6],
+    returned:['You returned their keepsake.','It was the taking that hurt. I am glad you brought it back.',-.45],
+    repaid:['You paid for what you sold.','I have the money. I would rather have the thing.',-.85],
+    foundcoin:['They found the coins you left.','Five cinders in my lining. I have mended that coat every winter. I know when a pocket is new.',.5],
     met:['You met.'],robbed:['You went through their house.','You went through my drawers. I found one of your hairs in the spoons.',-1,'robbed'],pocket:['You had a hand in their pocket.','I still feel for my purse when I see you.',-1,'pocket'],lean:['You leaned on them for a debt.','You took it out of the sock. You know what was in that sock.',-1,'leaned'],debt:['You collected a debt from them.','You stood there while I counted it. I counted it twice.',-.4],
     kindness:['You paid what they owed.','You paid it. I never asked you why. I am not going to.',1,'paid'],evicted:['You put them out of their house.','I walk past it. You have not even changed the curtains.',-1,'evicted'],saved:['You got them out of a fire.','I still smell of smoke. I do not mind it.',1,'saved'],left:['You left them in a fire and took the spoons.','I was coughing. You were counting spoons.',-1,'left'],
     gift:['You gave them something.','I still have it. It is on the shelf where I can see it.',.6],hot:['You gave them something of their sister’s.','You gave me my own sister’s things. I had to give them back to her.',-.8,'hot'],shared:['You shared a smoke under the eaves.','We stood under the eaves that time. I think about the eaves.',.6],leaf:['You sold them leaf.','That leaf of yours. I watched the wall for an hour. It was a good wall.',.3],stole:['They caught you stealing.','I turn my sleeves out when I see you. Then I remember that it was your sleeves.',-.8,'stole'],

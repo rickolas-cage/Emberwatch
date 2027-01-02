@@ -329,3 +329,10 @@ body:has(#mtRace.on) #opSide{visibility:hidden}
 .life-panel canvas.decor-keys{width:100%!important;height:auto!important;display:block;border:1px solid #4d4326;cursor:pointer}
 .decor-spoons{text-align:center;font-size:38px;letter-spacing:8px}.decor-spoons span{filter:grayscale(1) brightness(.4)}.decor-spoons span.on{filter:none}
 body.decor-on #decorSay{top:24%;bottom:auto}
+
+.life-panel .common-head{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:10px 0;border-block:1px solid #87704477}
+.life-panel .common-head .soc-face{width:68px;height:76px;object-fit:contain;flex:none}
+.life-panel .common-head b{color:#ead292}
+.life-panel .common-head p{margin:5px 0 0}
+.life-panel .common-head b.down{color:#f09b77}
+.life-panel .common-head b.up{color:#abd69a}
