@@ -7,31 +7,30 @@
 (async () => {
   const E = window.EMBER, wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   await wait(2200);
-  const candidates = [
-    ['north-west stall', -20, 126, Math.PI], ['north-east stall', 20, 126, Math.PI],
-    ['north-west alternate', -20, 116, Math.PI], ['north-east alternate', 20, 118, Math.PI],
-    ['south-west stall', -20, 90, 0], ['south-east stall', 20, 90, 0],
-    ['south-west alternate', -20, 98, 0], ['south-east alternate', 20, 98, 0],
-    ['west stall', -28, 108, Math.PI / 2], ['east stall', 28, 108, -Math.PI / 2],
-    ['west north stall', -25, 120, Math.PI / 2], ['east north stall', 25, 120, -Math.PI / 2],
-    ['fire ring', 0, 108, 0]
-  ];
-  const footprintOnRoad = (x, z, w, d, ry) => {
+  const M = E.market;
+  const stalls = (M && Array.isArray(M.stalls) ? M.stalls : []).map((s, i) => ({
+    name: s.name || s.kind || ('stall-' + i), x: s.x, z: s.z, ry: s.ry || 0, stall: true
+  }));
+  if (M && M.hearth) stalls.push({ name: 'hearth', x: M.hearth.x, z: M.hearth.z, ry: 0, stall: false });
+  if (M && M.well) stalls.push({ name: 'well', x: M.well.x, z: M.well.z, ry: 0, stall: false });
+  const halfW = 2.35, back = 1.55, front = 1.65;
+  const footprintOnRoad = (x, z, ry) => {
     const co = Math.cos(ry), si = Math.sin(ry);
-    for (const [lx, lz] of [[0, 0], [-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) {
+    for (const [lx, lz] of [[0, 0], [-halfW, -back], [halfW, -back], [-halfW, front], [halfW, front]]) {
       const px = x + lx * co + lz * si, pz = z - lx * si + lz * co;
       if (E.onRoad(px, pz, .25)) return true;
     }
     return false;
   };
-  const checks = candidates.map(([name, x, z, ry]) => ({
-    name, at: [x, z], roadAtCentre: E.onRoad(x, z, .25),
-    stallFootprintTouchesRoad: footprintOnRoad(x, z, 3.7, 2.55, ry),
-    blocked: E.colliders.some(c => Math.hypot(c.x - x, c.z - z) < (c.r || Math.hypot(c.hw || 0, c.hd || 0)) + 1.1)
+  const checks = stalls.map(({ name, x, z, ry, stall }) => ({
+    name, at: [+x.toFixed(2), +z.toFixed(2)], roadAtCentre: E.onRoad(x, z, .25),
+    stallFootprintTouchesRoad: stall ? footprintOnRoad(x, z, ry) : E.onRoad(x, z, .25),
+    blocked: E.colliders.some(c => E.parts.colliderContains(c, x, z, 1.1))
   }));
   const face = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z));
   return {
     revision: E.diagnostics().revision,
+    skipped: M && M.built ? M.built.skipped : null,
     checks,
     shots: [
       {name: 'market-authored-overview', x: 0, z: 146, yaw: face(0, 146, 0, 108), pitch: -.15},

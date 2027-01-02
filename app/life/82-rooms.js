@@ -88,7 +88,7 @@ const Pockets=(()=>{
   function odds(v){ const g=v.g.position, yaw=v.g.rotation.y, dx=player.x-g.x, dz=player.z-g.z, c=(Math.sin(yaw)*dx+Math.cos(yaw)*dz)/(Math.hypot(dx,dz)||1); return L.clamp(.5-c*.32-Sense.here()*.14+(L.graft('thirdhand')?.27:0)+(FX.on('veil')?.5:0)-L.heat(World.wardHere())/260,.05,.97); }
   const N=L.neighbours;
   const near=v=>!v.child&&on()&&crouch.on&&!P.interior()&&!v.indoors&&!v.talking&&v.g.visible&&
-    dist(v.g.position.x,v.g.position.z)<2.4&&N.eligible(v.name)&&P.npcPathClear(player.x,player.z,v.g.position.x,v.g.position.z,.05);
+    dist(v.g.position.x,v.g.position.z)<2.4&&N.eligible(v.name)&&P.npcPathClear(player.x,player.z,v.g.position.x,v.g.position.z,.05,true);
   const eyes=v=>Sense.witnesses(16).filter(o=>o!==v);
   const watching=seen=>seen.length?seen[0].name+(seen.length>1?' and '+(seen.length-1)+' more':'')+' watching':'No witnesses in sight';
   const risk=(v,kind)=>L.clamp(odds(v)-(kind==='token'?.19:0),.03,.97);

@@ -19,7 +19,7 @@ const Ext={chips:[],marks:[],map:[],clear:[],busy:[],out:{},fresh:[],era:0,isBus
 // a body stand; sight: is the line clear; toward: the next step to the player, or
 // null; floor: the height; active: is the player in it.
 const Arenas={list:{},add:(id,a)=>{ Arenas.list[id]=a; },here:()=>{ for(const id in Arenas.list)if(id!=='street'&&Arenas.list[id].active())return id; return 'street'; },at:()=>Arenas.list[Arenas.here()]};
-Arenas.add('street',{free:(x,z,r=.3)=>!P.colliderBlocked(x,z,r),sight:(a,b,c,d)=>P.npcPathClear(a,b,c,d,.05),floor:(x,z)=>P.surfaceAt(x,z),active:()=>true,dark:()=>false,street:true});
+Arenas.add('street',{free:(x,z,r=.3)=>!P.colliderBlocked(x,z,r),sight:(a,b,c,d)=>P.npcPathClear(a,b,c,d,.05,true),floor:(x,z)=>P.surfaceAt(x,z),active:()=>true,dark:()=>false,street:true});
 L.hooks.say=say;
 
 const World=(()=>{
@@ -69,7 +69,7 @@ const Sense=(()=>{
   function here(){ if(Under.active())return Under.dark()?.05:.6; if(Arenas.here()!=='street')return Arenas.at().dark()?.1:.65; if(now()-lightAt>.3||lightAt<0){ lightAt=now(); light=lit(); } return light; }
   // How far off a person could pick you out.
   function reach(){ let r=11+here()*13; if(crouch.on)r*=.55; if(L.has('lantern')&&!P.interior())r*=.82; if(FX.on('veil'))r=0; if(L.graft('coldskin')&&here()<.2&&Move.speed<.4)r=Math.min(r,1.5); if(L.graft('lanterneyes'))r*=1.35; return r; }
-  function sees(x,z,yaw,range=reach(),cone=-.15){ const dx=player.x-x, dz=player.z-z, d=Math.hypot(dx,dz); if(d>range)return false; if(d<1.1)return true; const c=(Math.sin(yaw)*dx+Math.cos(yaw)*dz)/d; if(c<cone)return false; return P.npcPathClear(x,z,player.x,player.z,.05); }
+  function sees(x,z,yaw,range=reach(),cone=-.15){ const dx=player.x-x, dz=player.z-z, d=Math.hypot(dx,dz); if(d>range)return false; if(d<1.1)return true; const c=(Math.sin(yaw)*dx+Math.cos(yaw)*dz)/d; if(c<cone)return false; return P.npcPathClear(x,z,player.x,player.z,.05,true); }
   function witnesses(range){ if(P.interior())return []; const R=Math.min(range||99,reach()), out=[]; for(const v of E.villagers){ if(v.indoors||!v.g.visible)continue; const g=v.g.position; if(Math.abs(g.x-player.x)>R||Math.abs(g.z-player.z)>R)continue; if(sees(g.x,g.z,v.g.rotation.y,R))out.push(v); } return out; }
   return {here,lit,reach,sees,witnesses,makeNoise:n=>{ if(FX.on('hush'))return; noise=Math.max(noise,n*(L.graft('boneplate')?1.35:1)); },noise:()=>noise,decay:dt=>{ noise=Math.max(0,noise-dt*.9); }};
 })();

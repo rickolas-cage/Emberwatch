@@ -5,17 +5,12 @@
   const E = window.EMBER;
   await new Promise(r => setTimeout(r, 3000));
   const R = E.CONFIG.playerRadius;
-  const near = (x, z) => E.colliders.filter(c => Math.abs(c.x - x) < 40 && Math.abs(c.z - z) < 40);
-  const blockedBy = (list, x, z) => list.some(c => {
-    if (c.open) return false;
-    if (c.box) { const dx = x - c.x, dz = z - c.z, lx = dx * c.co - dz * c.si, lz = dx * c.si + dz * c.co;
-      return Math.abs(lx) < c.hw + R && Math.abs(lz) < c.hd + R; }
-    return Math.hypot(x - c.x, z - c.z) < c.r + R;
-  });
+  const blockedBy = (list, x, z) => list.some(c => E.parts.colliderContains(c, x, z, R));
   const out = {};
   for (const site of E.clearings) {
-    const list = near(site.x, site.z), a = Math.atan2(site.z, site.x);
+    const a = Math.atan2(site.z, site.x);
     const sx = Math.cos(a) * 440, sz = Math.sin(a) * 440, step = .4, span = 46;
+    const list = E.colliders.filter(c => !c.open && Math.abs(c.x - sx) < span + (c.r || 0) + R && Math.abs(c.z - sz) < span + (c.r || 0) + R);
     const key = (i, j) => i + ',' + j, seen = new Set([key(0, 0)]), queue = [[0, 0]];
     let reached = false, bestD = Infinity;
     while (queue.length) {

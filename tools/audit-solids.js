@@ -19,9 +19,13 @@
 //     are absent and anything sitting on a roof apex still reads as floating.
 //     That is what the last nine are; they are not defects.
 const fs = require('fs');
-const S = 'C:/Users/Patrick/AppData/Local/Temp/claude/D---KEEP-Emberwatch/84c6a425-253e-4e2a-a6a2-19d974ee84ca/scratchpad/plan/';
-const B = JSON.parse(fs.readFileSync(S + 'boxes.json', 'utf8'));
-const plan = JSON.parse(fs.readFileSync(S + 'city-plan-r132b.json', 'utf8'));
+const [boxesPath, planPath] = process.argv.slice(2);
+if (!boxesPath || !planPath) {
+  console.error('usage: node tools/audit-solids.js <boxes.json> <city-plan.json>');
+  process.exit(2);
+}
+const B = JSON.parse(fs.readFileSync(boxesPath, 'utf8'));
+const plan = JSON.parse(fs.readFileSync(planPath, 'utf8'));
 
 // world AABB of a box rotated about Y
 const aabb = ([w, h, d, x, y, z, k, ry]) => {
@@ -47,7 +51,7 @@ const noKey = boxes.filter(b => b.k === undefined || b.k === null);
 
 // ---- 2. grounded, tall things standing in a carriageway ----
 const inStreet = boxes.filter(b =>
-  Math.hypot(b.x, b.z) < 250 && b.y0 < 0.45 && b.y1 > 0.9 &&
+  Math.hypot(b.x, b.z) < 380 && b.y0 < 0.45 && b.y1 > 0.9 &&
   (b.x1 - b.x0) < 6 && (b.z1 - b.z0) < 6 && (b.x1 - b.x0) > 0.15 && (b.z1 - b.z0) > 0.15 &&
   b.k !== 'cobble' && onRoad(b.x, b.z, 0));
 
@@ -64,7 +68,7 @@ const floating = [];
 for (let i = 0; i < boxes.length; i++) {
   const b = boxes[i];
   if (b.y0 < 1.2) continue;
-  if (Math.hypot(b.x, b.z) > 250) continue;
+  if (Math.hypot(b.x, b.z) > 380) continue;
   if (b.k === 'foliage') continue;
   if ((b.x1 - b.x0) < 0.3 && (b.z1 - b.z0) < 0.3) continue;
   let ok = false; const seen = new Set();

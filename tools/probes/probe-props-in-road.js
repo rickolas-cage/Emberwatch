@@ -21,11 +21,12 @@
     .map(l => ({ what: 'lantern', at: [+l.x.toFixed(1), +l.z.toFixed(1)] }));
   const shopBits = [];
   for (const s of K.shops) {
+    if (s.dead) continue;
     if (s.lamp && onRoad(s.lamp[0], s.lamp[1], .3)) shopBits.push({ what: 'shop sign lamp', kind: s.kind, at: [+s.lamp[0].toFixed(1), +s.lamp[1].toFixed(1)] });
     if (s.shutter && onRoad(s.shutter[0], s.shutter[1], .3)) shopBits.push({ what: 'shop shutter', kind: s.kind, at: [+s.shutter[0].toFixed(1), +s.shutter[1].toFixed(1)] });
     if (s.frontX !== undefined && onRoad(s.frontX, s.frontZ, .3)) shopBits.push({ what: 'shop front point', kind: s.kind, at: [+s.frontX.toFixed(1), +s.frontZ.toFixed(1)] });
   }
   const awnings = (K.awnings || []).filter(a => onRoad(a.x, a.z, .3)).map(a => ({ what: 'awning valance', at: [+a.x.toFixed(1), +a.z.toFixed(1)] }));
-  return { lanternsInRoad: lanterns.length, shopBitsInRoad: shopBits.length, awningsInRoad: awnings.length,
+  return { lanternsInRoad: lanterns.length, shopBitsInRoad: shopBits.length, awningsInRoad: K.awnings ? awnings.length : null,
     sample: [...lanterns.slice(0, 6), ...shopBits.slice(0, 10), ...awnings.slice(0, 6)] };
 })()

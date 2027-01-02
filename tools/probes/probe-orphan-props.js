@@ -8,19 +8,23 @@
 // person wide — and for every live mesh that stands more than 12 m from any
 // collider, and reports where they are with shots of the worst offenders.
 (async () => {
-  const E = window.EMBER, T = window.THREE;
+  const E = window.EMBER, T = (E.parts && E.parts.THREE) || window.THREE;
   const out = { revision: E.diagnostics().revision, errors: [] };
   addEventListener('error', e => out.errors.push(String(e.message).slice(0, 200)));
 
-  const gap = (c, x, z) => c.box
-    ? Math.hypot(Math.max(Math.abs(c.x - x) - c.hw, 0), Math.max(Math.abs(c.z - z) - c.hd, 0))
-    : Math.max(Math.hypot(c.x - x, c.z - z) - c.r, 0);
-  const nearestCollider = (x, z) => { let best = Infinity; for (const c of E.colliders) { const d = gap(c, x, z); if (d < best) best = d; } return +best.toFixed(1); };
+  const gap = (c, x, z) => {
+    if (!c.box) return Math.max(Math.hypot(c.x - x, c.z - z) - c.r, 0);
+    const dx = x - c.x, dz = z - c.z, co = c.co ?? 1, si = c.si ?? 0;
+    const lx = dx * co - dz * si, lz = dx * si + dz * co;
+    return Math.hypot(Math.max(Math.abs(lx) - c.hw, 0), Math.max(Math.abs(lz) - c.hd, 0));
+  };
+  const nearestCollider = (x, z) => { let best = Infinity; for (const c of E.colliders) { if (c.open) continue; const d = gap(c, x, z); if (d < best) best = d; } return +best.toFixed(1); };
 
   const box = new T.Box3(), size = new T.Vector3(), centre = new T.Vector3();
   const doorish = [], adrift = [];
   E.scene.updateMatrixWorld(true);
   E.scene.traverse(o => {
+    for (let n = o; n; n = n.parent) if (!n.visible) return;
     if (!o.isMesh || o.isInstancedMesh || o.isBatchedMesh) return;
     if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
     if (o.geometry.attributes.position.count > 400) return;            // merged city geometry, not a prop
@@ -29,7 +33,7 @@
     box.getSize(size); box.getCenter(centre);
     const x = +centre.x.toFixed(1), z = +centre.z.toFixed(1);
     if (Math.hypot(x, z) < 1 && size.y > 50) return;                   // the sky, the moon
-    const tall = size.y > 1.6 && size.y < 3.2, wide = size.x > .6 && size.x < 2.6, thin = Math.min(size.x, size.z) < .4;
+    const tall = size.y > 1.6 && size.y < 3.2, wide = Math.max(size.x, size.z) > .6 && Math.max(size.x, size.z) < 2.6, thin = Math.min(size.x, size.z) < .4;
     const away = nearestCollider(x, z);
     const row = { name: o.name || o.geometry.type, at: [x, z], radius: Math.round(Math.hypot(x, z)),
       size: [+size.x.toFixed(2), +size.y.toFixed(2), +size.z.toFixed(2)], metresFromAnything: away };

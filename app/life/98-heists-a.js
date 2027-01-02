@@ -199,7 +199,7 @@ const Caper=(()=>{
   // small works, and the getting away.
   const Rig={on:()=>false,stop(){},tick(){}}, Dash={on:()=>false,stop(){},tick(){},click(){ return true; }}; let done=()=>{};
   // ---- into it, and out of it
-  const pockets={}; function pocket(id){ if(pockets[id])return pockets[id]; const Q=SETS[id]; return pockets[id]=Pocket.make({plot:Q.plot,name:Q.name,purpose:Q.purpose||'',w:Q.w,d:Q.d,h:Q.h||20,walls:false,floor:false,roof:false,fog:Q.fog,density:Q.density,sky:Q.sky,id:'heist-'+id,
+  const pockets={}; function pocket(id){ if(pockets[id])return pockets[id]; const Q=SETS[id]; return pockets[id]=Pocket.make({plot:Q.plot,name:Q.name,purpose:Q.purpose||'',w:Q.w,d:Q.d,h:Q.h||20,walls:false,floor:false,roof:false,baseDeck:false,fog:Q.fog,density:Q.density,sky:Q.sky,id:'heist-'+id,
       build(R){ R.rec.insideX=R.wx(0)+9999; K=stage(R,Q.plan); Q.build(K,R); K.flush(); },
       enter(R){ R.rec.insideX=R.wx(0)+9999; const k=K, a=k.start||[0,0,0]; Move.to(R.wx(a[0]),R.wz(a[1])); player.y=R.y+a[2]+.02; player.vy=0; k.py=a[2]; k.grounded=true; k.x=a[0]; k.z=a[1]; crouch.on=false; E.look(a[3]||0,a[4]||0); hud.classList.add('on'); last=''; document.body.classList.add('heist-on'); Arms.out()&&Arms.draw(false); Q.enter&&Q.enter(k); },
       tick(t,dt,R){ if(Q.sun)Q.sun(); tick(t,dt,R); },

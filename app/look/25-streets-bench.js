@@ -116,7 +116,7 @@ S.own={};
 S.lay=(k,m)=>{ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(m.pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(m.nor,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(m.uv,2)); g.setIndex(m.idx); (S.bins[k]||(S.bins[k]=[])).push(g); };
 
 // ---------- may it stand here? ----------
-const doors=[]; for(const d of interiorDoors)if(Math.abs(d.outsideX)<600)doors.push([d.outsideX,d.outsideZ]); for(const f of CITY_FRONTS)doors.push([f.x+Math.sin(f.ry)*f.d*.5,f.z+Math.cos(f.ry)*f.d*.5]); for(const a of CITY_PLAN.anchors)doors.push([a.x,a.z]);
+const doors=[]; for(const d of interiorDoors)if(Math.abs(d.outsideX)<600)doors.push([d.outsideX,d.outsideZ]); for(const h of pendingHomes)if(h.record&&Math.abs(h.record.outsideX)<600)doors.push([h.record.outsideX,h.record.outsideZ]); for(const f of CITY_FRONTS)doors.push([f.x+Math.sin(f.ry)*f.d*.5,f.z+Math.cos(f.ry)*f.d*.5]); for(const a of CITY_PLAN.anchors)doors.push([a.x,a.z]);
 const grid=new Map(); for(const d of doors){ const k=Math.floor(d[0]/8)+','+Math.floor(d[1]/8); (grid.get(k)||grid.set(k,[]).get(k)).push(d); }
 S.doorGap=(x,z)=>{ let m=99; const i=Math.floor(x/8), j=Math.floor(z/8); for(let a=i-1;a<=i+1;a++)for(let c=j-1;c<=j+1;c++)for(const d of grid.get(a+','+c)||[])m=Math.min(m,Math.hypot(d[0]-x,d[1]-z)); return m; };
 S.fits=(id,x,z,r,o={})=>{ const why=colliderBlocked(x,z,r)?'taken':!o.road&&onRoad(x,z,Math.min(r,o.pad??r)+.15)?'road':S.doorGap(x,z)<r+(o.door??1.5)?'door':''; if(why)S.refused.push(id+' '+x+','+z+' '+why); return !why; };

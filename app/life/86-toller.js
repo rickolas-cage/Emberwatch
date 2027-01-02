@@ -21,7 +21,7 @@ const Toller=(()=>{
       const inside=P.interior(), px=inside?inside.outsideX:player.x, pz=inside?inside.outsideZ:player.z, d=Math.hypot(m.x-px,m.z-pz); if(far&&d>150){ m.mode='off'; m.g.visible=false; continue; }
       m.think-=dt; const lit=Sense.lit(m.x,m.z), n=Sense.noise(), borrowed=L.graft('borrowed')&&Move.speed<9;
       if(m.stun>0){ m.stun-=dt; pose(m,t,dt,0); continue; }
-      if(!inside&&!borrowed&&!FX.on('veil')&&!FX.on('dead')&&!(S.mask==='bellmask'&&Move.speed<9)){ const clear=d<34&&P.npcPathClear(m.x,m.z,px,pz,.05); if(clear&&(d<16||n>.3||Sense.here()>.45)){ if(m.mode!=='hunt'){ m.mode='hunt'; m.ring=0; L.nerve(-6); say('The handbell stops. Then it starts again, faster.',3600); } m.seenAt=t; m.tx=px; m.tz=pz; } else if(n>.55&&d<48){ m.mode=m.mode==='hunt'?'hunt':'drawn'; m.tx=px; m.tz=pz; m.think=Math.min(m.think,.2); } }
+      if(!inside&&!borrowed&&!FX.on('veil')&&!FX.on('dead')&&!(S.mask==='bellmask'&&Move.speed<9)){ const clear=d<34&&P.npcPathClear(m.x,m.z,px,pz,.05,true); if(clear&&(d<16||n>.3||Sense.here()>.45)){ if(m.mode!=='hunt'){ m.mode='hunt'; m.ring=0; L.nerve(-6); say('The handbell stops. Then it starts again, faster.',3600); } m.seenAt=t; m.tx=px; m.tz=pz; } else if(n>.55&&d<48){ m.mode=m.mode==='hunt'?'hunt':'drawn'; m.tx=px; m.tz=pz; m.think=Math.min(m.think,.2); } }
       if(m.mode==='hunt'&&t-m.seenAt>6){ m.mode='drawn'; m.think=0; }
       if(inside&&d<30&&m.mode==='hunt'){ m.mode='wait'; m.until=t+(S.home&&World.byRec.get(inside)?.key===S.home&&S.deeds[S.home]?.up.bell?1.5:15+Math.random()*14); m.tx=px; m.tz=pz; m.think=0; }
       if(m.mode==='wait'){ if(t>m.until||!inside){ m.mode=inside?'leave':'hunt'; m.seenAt=t; m.think=0; } }

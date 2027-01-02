@@ -16,12 +16,15 @@
   // Everything but the door's own collider counts as "something is there": a
   // walk-in room is built out of wall colliders, so filtering walls out left
   // every landmark looking like it stood in a field.
-  const solid = E.colliders.filter(c => !c.door);
+  const solid = E.colliders.filter(c => !c.door && !c.open);
   // Distance to the thing itself, not to its centre: a landmark is a box twenty
   // metres across and its centre is nowhere near its own door.
-  const gap = (c, x, z) => c.box
-    ? Math.hypot(Math.max(Math.abs(c.x - x) - c.hw, 0), Math.max(Math.abs(c.z - z) - c.hd, 0))
-    : Math.max(Math.hypot(c.x - x, c.z - z) - c.r, 0);
+  const gap = (c, x, z) => {
+    if (!c.box) return Math.max(Math.hypot(c.x - x, c.z - z) - c.r, 0);
+    const dx = x - c.x, dz = z - c.z, co = c.co ?? 1, si = c.si ?? 0;
+    const lx = dx * co - dz * si, lz = dx * si + dz * co;
+    return Math.hypot(Math.max(Math.abs(lx) - c.hw, 0), Math.max(Math.abs(lz) - c.hd, 0));
+  };
   const nearest = (x, z) => {
     let best = Infinity, which = null;
     for (const c of solid) { const d = gap(c, x, z); if (d < best) { best = d; which = c; } }
@@ -31,15 +34,17 @@
 
   const rows = E.doors.map(d => {
     const x = d.doorX ?? d.outsideX, z = d.doorZ ?? d.outsideZ;
+    const ix = d.insideX ?? x, iz = d.insideZ ?? z;
+    const insideSolid = d.kind === 'cell'
+      ? (Array.isArray(d.cellColliders) ? d.cellColliders.some(c => !c.door && !c.wall && !c.open && E.parts.colliderContains(c, ix, iz, 0)) : null)
+      : solid.some(c => !c.wall && E.parts.colliderContains(c, ix, iz, 0));
     return {
       name: d.name, kind: d.kind || 'landmark',
       at: [Math.round(x), Math.round(z)], radius: Math.round(Math.hypot(x, z)),
       room: d.w && d.d ? [Math.round(d.w), Math.round(d.d)] : null,
       buildingsWithin10: within(x, z, 10),
       nearestBuilding: nearest(x, z),
-      insideSolid: E.colliders.some(c => !c.door && !c.wall && (c.box
-        ? Math.abs(c.x - (d.insideX ?? x)) < c.hw && Math.abs(c.z - (d.insideZ ?? z)) < c.hd
-        : Math.hypot(c.x - (d.insideX ?? x), c.z - (d.insideZ ?? z)) < c.r))
+      insideSolid
     };
   });
 

@@ -7,15 +7,15 @@
 (async () => {
   const E = window.EMBER, wait = ms => new Promise(r => setTimeout(r, ms));
   await wait(3000);
-  const cs = E.colliders, sample = cs[0];
-  const centre = c => ({ x: c.x !== undefined ? c.x : (c.minX + c.maxX) / 2, z: c.z !== undefined ? c.z : (c.minZ + c.maxZ) / 2,
-                         r: c.r !== undefined ? c.r : Math.hypot((c.maxX - c.minX) / 2 || 0, (c.maxZ - c.minZ) / 2 || 0) });
+  const cs = E.colliders.filter(c => !c.open), sample = cs[0];
+  const centre = c => ({ x: c.x, z: c.z, r: c.r !== undefined ? c.r : Math.hypot(c.hw || 0, c.hd || 0) });
   const pts = cs.map(centre).filter(p => Number.isFinite(p.x) && Number.isFinite(p.z));
+  const maxR = Math.min(pts.reduce((m, p) => Math.max(m, p.r || 0), 8), 45);
   // grid bucket so 20k samples do not scan 8k colliders each
   const CELL = 12, grid = new Map();
   for (const p of pts) { const k = Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL); (grid.get(k) || grid.set(k, []).get(k)).push(p); }
   const near = (x, z, R) => {
-    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), reach = Math.ceil((R + 8) / CELL);
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), reach = Math.ceil((R + maxR) / CELL);
     for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) {
       const l = grid.get((cx + i) + ',' + (cz + j)); if (!l) continue;
       for (const p of l) if (Math.hypot(p.x - x, p.z - z) - p.r < R) return true;
@@ -29,5 +29,5 @@
     }
     out[a + '-' + b] = { samples: n, bare: bare, bareShare: +(bare / n).toFixed(3) };
   }
-  return { colliders: cs.length, sampleShape: Object.keys(sample), out };
+  return { colliders: cs.length, sampleShape: sample ? Object.keys(sample) : [], out };
 })()

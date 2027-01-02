@@ -22,7 +22,7 @@ const ring=(R,H,outer)=>{ const seg=Math.max(160,Math.round(R*.67)), gap=(GATE_H
     if(T){ const out=1.7, x=Math.cos(mid)*(R+out), z=Math.sin(mid)*(R+out), q=k=>LOOK.seed(x,z,k), wide=clearRound(x+Math.cos(mid)*1.5,z+Math.sin(mid)*1.5,3.4), roll=(n*3+(outer?0:2))%7, D=bench(wide?x:Math.cos(mid)*(R+.2),0,wide?z:Math.sin(mid)*(R+.2),-mid+Math.PI/2), r=wide?3.75:2.7, h=H+(8+q(1)*9)*tall, crown=roll===2?'broken':roll===5?'spikes':'hat';
       tower(D,{h,r,r1:r*.86,crown,hat:(9+q(2)*8)*tall,lean:[(q(3)-.5)*1.4,(q(4)-.5)*1.2],glass:roll===4?GLASS.violet:GLASS.amber,lights:2,lit:.34,ribs:4,id:n,bands:[.55]}); if(wide)addCollider(x,z,4.1).wall=true;
       // a tower set back into the wall still has a foot, unless a street or a door is up against it
-      else { const fx=Math.cos(mid)*(R+.2), fz=Math.sin(mid)*(R+.2); if(!onRoad(fx,fz,3)&&!interiorDoors.some(q=>Math.hypot(q.outsideX-fx,q.outsideZ-fz)<4.6))addCollider(fx,fz,3).wall=true; }
+      else { const fx=Math.cos(mid)*(R+.2), fz=Math.sin(mid)*(R+.2); if(!onRoad(fx,fz,3)&&!interiorDoors.some(q=>Math.hypot(q.outsideX-fx,q.outsideZ-fz)<4.6)&&!pendingHomes.some(h=>h.record&&Math.hypot(h.record.outsideX-fx,h.record.outsideZ-fz)<4.6))addCollider(fx,fz,3).wall=true; }
       if(crown==='spikes')fire(D,0,h+r*.42,0,r*.42); if(crown==='broken')scaffold(D,0,H+1.4,r*.8,0,r*2.1,h-H+1,1.7,{sheet:roll===2}); if(roll===0||roll===3)banner(D,0,H+4,r*1.12,1.8,9,roll?CLOTH.RED:CLOTH.PLUM); if(roll===6)for(const s of[-1,1])gargoyle(D,s*r*.8,H+2.2,r*.8,s*.7,.95); D.done(); n++; }
     B.done(); }
   return n; };
