@@ -48,21 +48,35 @@ Every time a revision is sealed, its release appears here on its own: run
 `node releases/build-notes.js` and push, and the workflow publishes the tag,
 the release, its notes and the installer.
 
+## One Vaneth
+
+The 1.5 km square map is permanent across all four saves. Previous saves keep
+their progress. A position from a different layout falls back to the north
+gate. The nine floors below the city have fixed passages, rooms and stairs.
+Encounters and the contents of caches can change.
+
+From the north gate, walk north to the brass sign, then follow the amber
+lamps east. Bell Road winds for 531 metres through five landmarks and ends
+near the Standing Stones. Use **E** at the small bells to read the records.
+The ledger map shows the route and the compass names each stop.
+
+See [the map editing guide](app/world/README.md) for coordinates and tests.
+
 ## Save slots
 
 Open **Save slots** from the title screen or **Settings → World**. Your
-existing game is Slot 1. Each of the four slots has its own city, life,
+existing game is Slot 1. All four slots share one map. Each has its own life,
 resident memories and wilderness progress. The strain journal, grow archive,
 device preferences, sound and controls are shared.
 
-- **New game** starts a fresh city in an empty slot. Choose **Begin a life
+- **New game** starts a separate game in an empty slot. Choose **Begin a life
   there** on the title screen for the life campaign.
 - **Save now** updates the active slot. **Copy current** makes an independent
   copy in an empty slot and keeps you in the original.
-- **Load** saves the current slot and reloads the selected city. A valid
+- **Load** saves the current slot and opens the selected game. A valid
   saved street position is restored. Pocket rooms resume at the doorstep.
 - **Rename** gives a slot a label. **Erase** asks for confirmation and
-  permanently clears just that slot. Erasing the active slot opens a fresh city.
+  permanently clears just that slot. Erasing the active slot starts a new game in Vaneth.
 
 Saves stay in this browser profile on this site. The desktop app and other
 browsers have separate saves. Close older game tabs before switching slots.

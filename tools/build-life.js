@@ -6,7 +6,7 @@
 // The game is one HTML file, and this keeps it one: the sources are read in
 // order of their numbers, wrapped in one function, and laid between two marker
 // comments just before </body>, stylesheet first. Edit app/life, never the
-// packed block. Nothing outside the markers is touched.
+// packed block. This also refreshes the look and map blocks.
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), SRC = path.join(ROOT, 'app', 'life');
 const OPEN = '<!-- life layer: packed by tools/build-life.js from app/life -->', CLOSE = '<!-- end of the life layer -->';
@@ -23,7 +23,7 @@ function pack(html) { const bare = strip(html), at = bare.lastIndexOf('</body>')
 module.exports = { strip, pack, block, OPEN, CLOSE };
 const look = require('./build-look.js');
 if (require.main === module) {
-  const file = path.join(ROOT, 'app', 'renderer', 'index.html'), now = fs.readFileSync(file, 'utf8'), want = look.pack(pack(now));
+  const file = path.join(ROOT, 'app', 'renderer', 'index.html'), now = fs.readFileSync(file, 'utf8'), want = require('./build-map').pack(look.pack(pack(now)));
   if (process.argv.includes('--check')) { if (now !== want) { console.log('life layer: the packed copy is out of date; run node tools/build-life.js'); process.exit(1); } console.log('life layer: packed copy matches app/life (' + files.length + ' sources)'); }
   else { fs.writeFileSync(file, want); console.log('life layer: packed ' + files.length + ' sources, ' + Math.round(block().length / 1024) + ' KB'); console.log(look.said()); }
 }

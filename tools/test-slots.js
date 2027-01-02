@@ -16,6 +16,7 @@ const seed='emberwatch.vaneth.world-seed.v2', npc='emberwatch.vaneth-social-ledg
 const shared=['emberwatch.personal-strains.v1','emberwatch.grow-smoke-archive.v1','emberwatch.peak-pro.warmups.v3.test','emberwatch.controls'];
 for(const k of shared) data.set(k,'keep');
 data.set(seed,'17');
+assert.equal(open(db).info(1).occupied,false); // obsolete settings alone are not a save
 data.set(npc,'memory');
 data.set(wild,'forest');
 data.set('emberwatch.game-state.v1','legacy');
@@ -42,15 +43,16 @@ assert.equal(life.state().coin,121);
 assert.equal(second.storage.getItem(npc),'memory');
 assert.equal(second.storage.getItem(wild),'forest');
 life.state().day=9; life.save();
-second.storage.setItem(seed,'311');
+assert.equal(second.storage.getItem(seed),null); // copies leave old settings behind
 assert.equal(first.info(1).day,8);
-assert.equal(first.info(1).seed,'17');
+assert.equal(first.storage.getItem(seed),'17');
 assert.equal(first.info(2).day,9);
 failKey='emberwatch.slot.3.'+npc;
 assert.throws(()=>second.copy(3),/quota/);
 assert.equal(second.info(3).occupied,false);
 failKey=undefined;
 second.erase(1);
+assert.equal(data.has(seed),false);
 assert.throws(()=>first.storage.setItem(seed,'stale'));
 assert.equal(second.info(1).occupied,false);
 assert.equal(data.get('emberwatch.game-state.v1'),undefined);
@@ -61,11 +63,11 @@ assert.notEqual(open(db).recovery,second.recovery);
 for(const k of shared)assert.equal(data.get(k),'keep');
 assert.throws(()=>open(db).select(5));
 
-// A copied save resumes in its own world, with a separate one-shot position.
+// A copied save resumes on the shared map, with a separate one-shot position.
 const live=open(db), session=new Map();
 live.storage.setItem('emberwatch.game-state.v3',JSON.stringify({world:{seed:5,layoutVersion:9},x:12,z:40,yaw:1}));
 live.copy(4);
 live.select(4,{setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)});
 const pos=JSON.parse(session.get(open(db).recovery));
-assert.deepEqual([pos.x,pos.z,pos.seed,pos.layout,pos.reason],[12,40,5,9,'slot']);
+assert.deepEqual([pos.x,pos.z,pos.layout,pos.reason],[12,40,9,'slot']);
 console.log('Save slots passed legacy loading, copying, isolation, full storage, erasure and stale tabs.');

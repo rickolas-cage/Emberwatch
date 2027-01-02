@@ -94,11 +94,7 @@ const TINTS=[[.74,.76,.66],[.52,.58,.84],[.5,.7,.78],[.86,.8,.56],[.5,.5,.74],[.
 W.batch=[];                         // {x,z,kind,s,sy,ry,tint,y} for everything the wood holds besides trees
 W.put=(kind,x,z,s=1,o={})=>{ W.batch.push({kind,x,z,s,...o}); };
 W.sowForest=function(){
-  const spots=FOREST.spots, old=CANON_TREES, all=[], wood=(t,k)=>LOOK.seed(t.x,t.z,k);
-  spots.forEach((t,i)=>{ const a=(Math.atan2(t.z,t.x)+Math.PI*2)%(Math.PI*2), depth=Math.hypot(t.x,t.z)-forestEdgeAt(a), roll=wood(t,1), stand=terrainNoise(t.x*.021+9,t.z*.021-4), big=(t.h-2)/6.2; let kind,s;
-    if(t.shrub){ kind=roll<.34?'bracken':roll<.62?'bush':roll<.88?'briar':'rocks'; s=.7+wood(t,2)*.7; }
-    else { kind=depth<14&&roll<.3?(roll<.1?'hand':'oak'):stand>.24?(roll<.55?'mast':roll<.8?'spire':'elder'):stand<-.3?(roll<.5?'oak':roll<.66?'elder':roll<.8?'hand':'pine'):roll<.4?'pine':roll<.72?'spire':roll<.86?'mast':roll<.95?'oak':'hand'; s=.62+.62*big+wood(t,2)*.16; }
-    all.push({kind,x:t.x,z:t.z,s,sy:t.shrub?1:.9+wood(t,3)*.28,ry:t.ry,y:terrainAt(t.x,t.z)-(t.shrub?0:.12),tree:!t.shrub,i}); });
+  const old=CANON_TREES, all=FOREST.spots.slice();
   // the trees that places have set for themselves keep the height they asked for
   const high={pine:17,spire:23,oak:11.5,hand:9}, names=['pine','spire','oak','hand']; for(const t of old){ const kind=names[t.kind]||'pine', s=t.h*1.18/high[kind]; all.push({kind,x:t.x,z:t.z,s,sy:1,ry:t.ry,y:t.foot,tint:t.tint?mul([.62,.72,.6],1):null,tree:true,kept:true}); }
   for(const b of W.batch)all.push({sy:1,ry:LOOK.seed(b.x,b.z,8)*6.283,y:terrainAt(b.x,b.z)-.06,...b});

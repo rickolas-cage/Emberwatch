@@ -42,7 +42,7 @@ const World=(()=>{
   const near=houses.filter(d=>d.kind==='cell'&&d.ward==='Citadel Ward'||Math.hypot(d.x,d.z)<78&&d.kind==='cell').sort((a,b)=>b.w*b.d-a.w*a.d);
   near.slice(0,1).forEach(d=>{ d.grand=46000; d.name='the High Step House'; d.called='the High Step House'; d.rec.name=d.name; d.rec.purpose='tall windows, a cold hearth, and the castle filling every one of them'; d.vacant=true; });
   near.slice(1,4).forEach((d,i)=>{ d.grand=[17000,13500,11000][i]; d.vacant=true; const n=['Lanternless House','the Long Gallery','Saint’s Folly'][i]; d.name=n; d.called=n; d.rec.name=n; });
-  for(const d of houses){ if(d.vacant||d.venue)continue; const rec=d.rec; if(!(rec.residents||[]).length&&d.kind==='cell'&&L.unit(P.seed,'vacant',d.key)<.17)d.vacant=true; }
+  for(const d of houses){ if(d.vacant||d.venue)continue; const rec=d.rec; if(!(rec.residents||[]).length&&d.kind==='cell'&&L.unit('vacant',d.key)<.17)d.vacant=true; }
   const halls={}; for(const rec of E.doors){ if(['cell','home','shop'].includes(rec.kind))continue; halls[rec.name]={name:rec.name,rec,x:rec.outsideX,z:rec.outsideZ,ward:P.wardAt(rec.outsideX,rec.outsideZ)}; }
   const folk=E.villagers.filter(v=>v.name&&Number.isFinite(v.homeX)&&!v.referenceBuild&&!v.wild&&Math.hypot(v.homeX,v.homeZ)<376).map(v=>({name:v.name,ward:P.wardAt(v.homeX,v.homeZ),x:v.homeX,z:v.homeZ,npc:v}));
   const byName=new Map(E.villagers.map(v=>[v.name,v]));

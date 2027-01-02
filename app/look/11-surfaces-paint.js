@@ -1,8 +1,7 @@
 // The surface painter. Every texture in the city is worked out here once, at
 // load: a height for each texel, a light laid across it from the upper left,
 // and a short ramp of colours that runs cold in the shadows and warm where it
-// is lit, the way a hand with eight pots of paint would do it. Nothing draws
-// on the world's seeded stream.
+// is lit, the way a hand with eight pots of paint would do it.
 const began=performance.now();
 let seed=7; const rnd=()=>{ seed=(seed+0x6d2b79f5)|0; let t=Math.imul(seed^(seed>>>15),seed|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; };
 const ran=(a,b)=>a+(b-a)*rnd(), clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v, step=(a,b,v)=>{ const t=clamp((v-a)/(b-a)); return t*t*(3-2*t); };

@@ -19,7 +19,7 @@ const doorway = {kind:'cell', outsideX:24, outsideZ:121};
 function tab(activeInterior, blocked = false) {
   const data = new Map();
   return vm.createContext({
-    RESUME:{}, CONTEXT_RECOVERY_KEY:'resume', WORLD_SEED:17, WORLD_LAYOUT_VERSION:1,
+    RESUME:{}, CONTEXT_RECOVERY_KEY:'resume', WORLD_LAYOUT_VERSION:1,
     activeInterior, player:{x:activeInterior ? 900 : 30,z:-100}, yaw:1, pitch:-.2,
     sessionStorage:data, visitedWardAtmosphere:new Set(), wardAt:()=>1,
     surfaceAt:()=>2, colliderBlocked:()=>blocked, messages:[],
@@ -57,7 +57,7 @@ for (const reason of ['controls','graphics','away']) {
       [room ? 24 : 30,2,room ? 121 : -100,1,-.2]);
   }
 }
-for (const patch of [{seed:18},{layout:2},{x:900},{at:Date.now()-130000},{at:null},{z:'12'}]) {
+for (const patch of [{layout:2},{x:900},{at:Date.now()-130000},{at:null},{z:'12'}]) {
   assert.equal(roundTrip('controls',doorway,patch).player.x,0);
 }
 assert.equal(roundTrip('graphics',null,{},true).player.x,0);

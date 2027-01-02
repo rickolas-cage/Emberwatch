@@ -1,5 +1,5 @@
 // ---- underneath the city ------------------------------------------------------------
-// Nine courses of it, each cut fresh for each descent. A course is a square of
+// Nine courses of it, each with a permanent plan. A course is a square of
 // tiles, 1 for floor; rooms, passages between them, and one or two loops so that
 // there is more than one way to be followed.
 L.under=(()=>{
@@ -60,27 +60,67 @@ L.under=(()=>{
       moves:[['left',.42,.6,1.9,'a',{as:'thrust',then:'right',odds:3}],['right',.28,.8,1.9,'a',{as:'side',then:'boot',odds:0}],['boot',.5,.9,2.1,'r',{as:'kick',shove:8,rest:1,odds:1}]]},
     runner: {name:'thief',           hp:20, dmg:0, speed:8.7,reach:0,  wind:1,  see:14,from:99,odds:0,body:true,street:true,flees:true}
   };
+  // Rooms are [west,north,width,height]. Each string traces one passage
+  // through room letters in order, moving east/west before north/south.
+  // The ladder is always in A. A star marks the pillared rooms.
+  const plans=[null,
+    // Drains — two collectors joined by a sluice
+    [[[2,2,4,4],[10,2,5,4],[19,2,4,4],[10,10,5,5],[2,18,4,4],[10,18,5,4],[19,18,4,4],[18,10,5,4]],['ABC','BDF','EFG','CHG','DH'],'D'],
+    // Lower drains — a perimeter walk around the settling tank
+    [[[1,10,4,5],[2,2,4,4],[10,1,5,5],[18,2,5,4],[18,10,5,5],[18,18,5,5],[10,19,5,4],[1,18,5,5],[9,9,7,7]],['ABCDEFGH','HA','CIG'],'EI'],
+    // Ossuary — paired burial aisles, one cross passage
+    [[[10,1,5,3],[2,6,5,4],[10,6,5,4],[18,6,5,4],[2,13,5,4],[10,13,5,4],[18,13,5,4],[2,19,5,4],[18,19,5,4]],['ACF','BCD','BEH','DGI','EFG'],''],
+    // Long Ossuary — a switchback ending at the family vault
+    [[[1,2,4,4],[9,1,6,6],[19,2,4,4],[19,10,4,4],[12,10,4,4],[5,10,4,4],[1,18,5,5],[10,18,5,5],[18,18,5,5],[1,10,3,4]],['ABCDEFJ','JGHI','BF'],'BHI'],
+    // Drowned Street — a long boulevard with two alleys
+    [[[1,10,4,5],[7,10,4,5],[13,10,4,5],[19,10,4,5],[1,2,5,5],[7,2,4,5],[13,2,4,5],[7,18,4,5],[13,18,4,5],[19,18,4,5]],['ABCD','EFG','HIJ','FBH','GCI','JD'],'E'],
+    // Drowned Market — a colonnade with four stores
+    [[[10,19,5,4],[2,18,5,5],[2,10,5,5],[2,2,5,5],[10,2,5,5],[18,2,5,5],[18,10,5,5],[18,18,5,5],[9,9,7,7],[1,7,3,2],[21,16,3,2]],['ABCD','DEFGH','HA','CIG','IA','CJ','GK'],'IDEF'],
+    // Bell Works — casting courts on either side of a narrow spine
+    [[[11,1,3,3],[11,6,3,3],[11,11,3,3],[11,16,3,3],[11,21,3,3],[1,2,7,5],[1,10,7,5],[1,18,7,5],[17,2,6,5],[17,10,6,5],[17,18,6,5]],['ABCDE','FGH','IJK','BF','BI','GCJ','DH','DK'],'FGHIJK'],
+    // Slag Halls — a broken ring with two ways into the furnace
+    [[[1,1,5,5],[10,1,5,5],[19,1,4,5],[19,8,4,4],[19,14,4,4],[19,19,4,4],[10,19,5,4],[1,19,5,4],[1,13,5,4],[1,7,5,4],[9,8,7,8],[10,16,5,2]],['ABCDEFGH','HIJ','JK','EK','GLK'],'ABK'],
+    // Root — forked approaches to the Under-Bell
+    [[[10,20,5,4],[3,19,4,4],[1,12,5,5],[2,6,4,4],[1,1,5,4],[18,19,4,4],[19,12,5,5],[19,6,4,4],[19,1,5,4],[9,11,7,5],[9,6,7,3],[9,1,7,4]],['ABCDE','AFGHI','CJG','DJ','HK','KL','ELI'],'CGJ']
+  ];
   function make(seed,depth){
-    const r=L.rng(L.hash(seed,'under',depth)), g=Array.from({length:N},()=>new Uint8Array(N)), rooms=[];
-    const want=7+Math.min(5,Math.floor(depth/2)+Math.floor(r()*3));
-    for(let t=0;t<220&&rooms.length<want;t++){ const w=3+Math.floor(r()*4), h=3+Math.floor(r()*4), x=1+Math.floor(r()*(N-w-2)), y=1+Math.floor(r()*(N-h-2));
-      if(rooms.some(q=>x<q.x+q.w+1&&q.x<x+w+1&&y<q.y+q.h+1&&q.y<y+h+1))continue;
-      rooms.push({x,y,w,h,cx:x+Math.floor(w/2),cy:y+Math.floor(h/2)}); for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++)g[j][i]=1; }
-    const dig=(a,b)=>{ let x=a.cx,y=a.cy; const first=r()<.5; const go=(tx,ty)=>{ while(x!==tx||y!==ty){ if(x!==tx)x+=Math.sign(tx-x); else y+=Math.sign(ty-y); g[y][x]=g[y][x]||2; } }; if(first){ go(b.cx,y); go(b.cx,b.cy); } else { go(x,b.cy); go(b.cx,b.cy); } };
-    const tied=[rooms[0]], left=rooms.slice(1); while(left.length){ let best=null; for(const a of tied)for(const b of left){ const d=Math.abs(a.cx-b.cx)+Math.abs(a.cy-b.cy); if(!best||d<best.d)best={a,b,d}; } dig(best.a,best.b); tied.push(best.b); left.splice(left.indexOf(best.b),1); }
-    for(let i=0;i<2;i++){ const a=L.pick(rooms,r),b=L.pick(rooms,r); if(a!==b)dig(a,b); }
+    const [spec,paths,columns]=plans[depth];
+    const g=Array.from({length:N},()=>new Uint8Array(N));
+    const rooms=spec.map(([x,y,w,h])=>{
+      for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++)g[j][i]=1;
+      return {x,y,w,h,cx:x+Math.floor(w/2),cy:y+Math.floor(h/2)};
+    });
+    const room=c=>rooms[c.charCodeAt(0)-65];
+    for(const path of paths){
+      let {cx:x,cy:y}=room(path[0]);
+      for(const c of path.slice(1)){
+        const {cx,cy}=room(c);
+        while(x!==cx||y!==cy){
+          if(x!==cx)x+=Math.sign(cx-x); else y+=Math.sign(cy-y);
+          g[y][x] ||= 2;
+        }
+      }
+    }
     // The way on is as far from the ladder as the course allows.
     const start=rooms[0], D=flood(g,start.cx,start.cy); const far=rooms.slice(1).sort((a,b)=>D[b.cy][b.cx]-D[a.cy][a.cx]); const down=depth<LAST?far[0]:null, den=depth===LAST?far[0]:null;
     // Pillars, in rooms with space for them.
-    const props=[]; for(const q of rooms){ if(q.w>=5&&q.h>=5&&r()<.6){ for(const [i,j] of [[1,1],[q.w-2,1],[1,q.h-2],[q.w-2,q.h-2]])props.push({k:'pillar',x:q.x+i,y:q.y+j}); } }
-    const taken=new Set([start.cx+','+start.cy,down?down.cx+','+down.cy:'']); props.forEach(p=>taken.add(p.x+','+p.y));
+    const props=[]; for(const c of columns){ const q=room(c); for(const [i,j] of [[1,1],[q.w-2,1],[1,q.h-2],[q.w-2,q.h-2]])props.push({k:'pillar',x:q.x+i,y:q.y+j}); }
+    const taken=new Set([start.cx+','+start.cy,far[0].cx+','+far[0].cy]); props.forEach(p=>taken.add(p.x+','+p.y));
+    const r=L.rng(L.hash(seed,'encounters',depth));
     const free=q=>{ for(let t=0;t<30;t++){ const x=q.x+Math.floor(r()*q.w),y=q.y+Math.floor(r()*q.h); if(taken.has(x+','+y))continue; taken.add(x+','+y); return {x,y}; } return null; };
     const caches=[], foes=[]; const KIND=depth<3?['heap','sack','grate']:depth<5?['niche','niche','heap']:depth<7?['stall','sack','chest']:['crucible','chest','heap'];
-    rooms.forEach((q,i)=>{ if(q===start)return; const n=1+(r()<.55?1:0)+(q===far[1]?1:0); for(let k=0;k<n;k++){ const p=free(q); if(p)caches.push({i:caches.length,...p,k:L.pick(KIND,r),good:q===far[1]&&k===0}); } });
+    rooms.slice(1).forEach((q,i)=>{
+      const spots=[[q.x,q.y],[q.x+q.w-1,q.y+q.h-1]];
+      if(q!==far[1]&&i%2)spots.pop();
+      for(const [x,y] of spots){
+        taken.add(x+','+y);
+        caches.push({i:caches.length,x,y,k:KIND[i%3],good:q===far[1]&&x===q.x});
+      }
+    });
     // One room, one big one. Anything standing next to it is only keeping it company.
     const pool=Object.keys(FOES).filter(k=>FOES[k].odds&&FOES[k].from<=depth); let budget=3.4+depth*1.5; rooms.slice(1).forEach(q=>{ const n=r()<.2?0:1+(r()<.3+depth*.05?1:0); let big=false; for(let k=0;k<n&&budget>0;k++){ const id=L.weighted(big?pool.filter(f=>(FOES[f].cost||1)<1.5):pool,r,f=>FOES[f].odds*(FOES[f].from>=depth-2?1.5:1)); const p=free(q); if(!p)continue; const pack=FOES[id].pack?FOES[id].pack+Math.floor(r()*2):1; for(let m=0;m<pack;m++)foes.push({k:id,x:p.x+(m%2)*.35,y:p.y+(m>1?.35:0)}); big=big||(FOES[id].cost||1)>=1.5; budget-=FOES[id].cost||1; } });
     if(den)foes.push({k:'underbell',x:den.cx,y:den.cy});
-    const torches=rooms.filter(q=>q!==start&&r()<.4).map(q=>({x:q.cx,y:q.y,c:depth>6?1:0}));
+    const torches=rooms.filter((q,i)=>i%2===1).map(q=>({x:q.cx,y:q.y,c:depth>6?1:0}));
     return {N,depth,seed,g,rooms,start:{x:start.cx,y:start.cy},down:down&&{x:down.cx,y:down.cy},den:den&&{x:den.cx,y:den.cy},caches,foes,props,torches};
   }
   function flood(g,x,y){ const D=g.map(row=>Array(row.length).fill(-1)), q=[[x,y]]; D[y][x]=0; for(let i=0;i<q.length;i++){ const [a,b]=q[i]; for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const u=a+dx,v=b+dy; if(g[v]?.[u]&&D[v][u]<0){ D[v][u]=D[b][a]+1; q.push([u,v]); } } } return D; }

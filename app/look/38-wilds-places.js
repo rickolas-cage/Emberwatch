@@ -74,76 +74,12 @@ model('fountain',1,(s,d)=>{ const n=[14,9,6][d], st=k=>mul(PALE,k); s.turn(0,0,0
 model('reeds',.45,(s,d)=>{ const n=[6,4,2][d]; for(let i=0;i<n;i++){ const a=i*2.4,q=.3*Math.sqrt(i); s.card([C3(a)*q,-.3,S3(a)*q],[-S3(a)*1.1,0,C3(a)*1.1],[C3(a)*.15,2.1+.3*(i%3),S3(a)*.15],'reed',unit([C3(a),.9,S3(a)]),{lo:[.45,.5,.5],hi:[1.05,1.1,.95],s1:.35}); } });
 model('lilies',.45,(s,d)=>{ for(let i=0;i<[7,4,3][d];i++){ const a=i*2.4,q=.2+.62*Math.sqrt(i),r=.34+.12*(i%3),x=C3(a)*q,z=S3(a)*q; s.turn(x,.02+.004*i,z,[[0,0],[r*.7,.0],[r,.05]],[8,6,5][d],'moss',{shade:k=>mul([.7,1.0,.75],.8+.3*k)}); if(i%3===0)for(let k=0;k<(d?3:6);k++){ const b=k*1.05; s.tube([[x,.05,z,.05],[x+C3(b)*.14,.2,z+S3(b)*.14,.05],[x+C3(b)*.17,.33,z+S3(b)*.17,.004]],3,{reg:'crystal',shade:()=>[1.1,.8,1.15],glow:.75}); } } });
 
-// ---------- where it may go ----------
-const RIDE=[[[380,0],[402,9],[419,26],[433,45],[435,68]],[[0,-425],[-40,-438]],[[-169,-406],[-245,-366],[-288,-350],[-302,-344],[-311,-348.6],[-318.5,-347],[-319.6,-341],[-318,-334],[-318,-327],[-321,-318],[-331,-300],[-352,-264],[-406,-169]],[[4,-378],[23,-393],[40,-410],[57,-427]],[[-9,-384],[-28,-398],[-45,-415],[-63,-430]],[[0,380],[0,425]],[[0,-380],[0,-425]],[[-380,0],[-425,0]],[[380,0],[425,0]]];
-const toRide=(x,z)=>{ let m=99; for(const l of RIDE)for(let i=1;i<l.length;i++){ const [a,b]=l[i-1],[c,d]=l[i],u=c-a,v=d-b,t=Math.max(0,Math.min(1,((x-a)*u+(z-b)*v)/(u*u+v*v))); m=Math.min(m,Math.hypot(x-a-u*t,z-b-v*t)); } return m; };
-const inPlace=(x,z,r)=>CANON_SITE_CLEARINGS.some(c=>Math.hypot(x-c.x,z-c.z)<c.r+r);
-const steep=(x,z,r)=>Math.max(Math.abs(terrainAt(x+r,z)-terrainAt(x-r,z)),Math.abs(terrainAt(x,z+r)-terrainAt(x,z-r)))/(2*r);
-// o.in: it belongs to a clearing and may stand in one
-const free=(x,z,r,o={})=>Math.hypot(x,z)>396&&W.glowOn(x,z)[3]>Math.min(7.6,r+1.6)&&toRide(x,z)>r+2.2&&!(o.in?false:inWildClearing(x,z,r))&&terrainAt(x,z)>-.12&&terrainAt(x,z)<15&&steep(x,z,2)<(o.steep||.5)&&!colliderBlocked(x,z,r);
-// a tree that stood where something grander goes is taken up, roots, shadow and all
-const fell=(x,z,r)=>{ FOREST.spots=FOREST.spots.filter(t=>{ if(Math.hypot(t.x-x,t.z-z)>r)return true; for(const c of collidersNearPoint(t.x,t.z).slice())if(c.r!==undefined&&Math.hypot(c.x-t.x,c.z-t.z)<.05){ const i=colliders.indexOf(c); if(i>=0)colliders.splice(i,1); for(const b of colliderGrid.values()){ const k=b.indexOf(c); if(k>=0)b.splice(k,1); } } return false; }); };
-const axis=(x,z,r)=>Math.min(Math.abs(x),Math.abs(z))<9+r&&Math.hypot(x,z)<512;
-const LIT={giant:['amber',7,.75],parasol:['cyan',7,.7],bell:['violet',5,.7],cyan:['cyan',4.5,.8],violet:['violet',4.5,.8],troop:['amber',2.4,.4]}, SOLID={giant:1.0,parasol:.8,bell:.6,cyan:.9,violet:.9,menhir:.95,log:0,rocks:1.3,stone1:.45,stone2:.5,stone3:.95,tomb:1.0,angel:1.4,fountain:2.9,skull:2.6};
-const halos=W.halos=[], flames=W.flames=[], beams=W.beams=[];
-const put=(kind,x,z,s=1,o={})=>{ W.put(kind,x,z,s,o); const l=LIT[kind], c=SOLID[kind]; if(l){ W.glowAt(x,z,l[1]*s,l[0],l[2]); if(kind!=='troop')halos.push([x,(o.y??terrainAt(x,z))+({giant:5.6,parasol:7,bell:3.6}[kind]||1.7)*s*(o.sy||1),z,{giant:4.6,parasol:4.6,bell:3}[kind]*s||2.6*s,l[0]]); } if(c&&!o.soft)addCollider(x,z,c*s); return true; };
-const seed=(x,z,k)=>LOOK.seed(x,z,k);
-
-// ---------- the four wonders ----------
-// North: a ring of giants, the tallest of them at the back.
-{ const cz=468; fell(0,cz,19); for(const [x,z,k,s] of[[0,cz+11,'parasol',1.75],[-11,cz+5,'giant',1.45],[11.5,cz+4,'giant',1.6],[-13,cz-7,'bell',1.6],[13,cz-8,'bell',1.45],[-5.5,cz+13.5,'bell',1.7],[7,cz+13,'parasol',1.15]])put(k,x,z,s,{ry:seed(x,z,1)*6});
-  for(let i=0;i<13;i++){ const a=i/13*TAU+.2, x=C3(a)*8.2,z=cz+1+S3(a)*7.4; if(Math.abs(a-4.7)>.35&&W.glowOn(x,z)[3]>1)put('troop',x,z,.8+.6*seed(x,z,2)); } W.glowAt(0,cz+2,13,'cyan',.45); beams.push([0,cz+1,3.4,1.2]); put('candles',0,cz+2,1.4); flames.push([0,cz+2,.3]); }
-// South: the long bones, up the hill, and what they belonged to at the foot.
-{ fell(0,-478,21); fell(3,-498,14); const n=8; for(let i=0;i<n;i++){ const z=-464-i*5.4, x=.9*S3(i*.7), s=(1.12-.05*Math.abs(i-2)); W.put('ribs',x,z,s,{ry:(seed(x,z,1)-.5)*.16,rz:(seed(x,z,2)-.5)*.09,y:Math.min(terrainAt(x-4.8*s,z),terrainAt(x+4.8*s,z))-.5}); both(q=>addCollider(x+q*4.85*s,z,.62)); }
-  put('skull',9.5,-452.5,1.15,{ry:.55,y:terrainAt(9.5,-452.5)-.45}); halos.push([10.5,2.6,-451,2.6,'violet']); W.glowAt(10,-451,6,'violet',.7); for(const [x,z,k,s] of[[-2.6,-466,'violet',.8],[2.9,-477,'violet',1.0],[-3.0,-489,'violet',1.15],[0,-503,'violet',2.1]])put(k,x,z,s,{ry:x}); beams.push([0,-475,3,1]); }
-// West: the Lamp Saint.
-{ const x=-466; fell(x,0,16); fell(-452,0,9); W.put('saint',x,0,1.12,{ry:Math.PI/2,y:terrainAt(x,0)-.5}); addBoxCollider(x,0,9.8,9.8,0); W.glowAt(x+7,0,15,'amber',.95); halos.push([x+4.6,9.0,0,7,'amber']); both(q=>{ put('pier',-452.5,q*6.4,1); addCollider(-452.5,q*6.4,.8); halos.push([-452.5,3.6,q*6.4,2.2,'amber']); W.glowAt(-452,q*6.4,6,'amber',.7); }); both(q=>put('hand',x-7,q*11,1.15)); }
-// East: the grove's path goes in between crystal as tall as a house.
-{ for(const [x,z,k,s] of[[455,-8.5,'violet',2.7],[459,16,'cyan',2.9],[471,-12,'cyan',1.7],[474,17,'violet',2.0],[449,-15,'violet',1.4],[450,20,'cyan',1.3],[466,12.5,'cyan',.9],[464,-6.5,'violet',.9]]){ fell(x,z,2.6*s); if(W.glowOn(x,z)[3]>1.6)put(k,x,z,s,{ry:x*z}); } beams.push([462,3,2.8,1.1]); }
-
-// ---------- the Old Graveyard ----------
-const G=WILD_SITES.graves;
-{ const {cx,cz}=G; for(const t of G.stones)W.put('stone1',t.x,t.z,1,{sy:(t.h+.12)/1.42,ry:t.ry,rz:(seed(t.x,t.z,3)-.5)*.1,y:0});
-  W.put('crypt',cx,cz-6,1,{ry:0,y:0}); for(const x of[-4.1,4.1])for(const z of[-3.9,4.4])addCollider(cx+x,cz-6+z,.55); both(q=>addCollider(cx+q*2.35,cz-1,.35)); halos.push([cx,6,cz-.9,3.4,'violet'],[cx-2.35,2.3,cz-.9,1.5,'violet'],[cx+2.35,2.3,cz-.9,1.5,'violet']); W.glowAt(cx,cz+1,9,'violet',.8);
-  // railings on the wall, piers with a light in them at both ways in
-  for(let i=0;i<8;i++){ const a=i/8*6.28,b=a+.7, p=[cx+C3(a)*15,cz+S3(a)*15],q=[cx+C3(b)*15,cz+S3(b)*15], mid=[cx+C3(a+.35)*13,cz+S3(a+.35)*13], way=[G.gap,G.backGap].some(g=>g&&Math.hypot(g[0]-mid[0],g[1]-mid[1])<1); const ry=-Math.atan2(q[1]-p[1],q[0]-p[0]), L=Math.hypot(q[0]-p[0],q[1]-p[1]);
-    if(way)for(const e of[p,q]){ W.put('pier',e[0],e[1],1,{ry,y:0}); addCollider(e[0],e[1],.8); halos.push([e[0],3.5,e[1],2,'amber']); W.glowAt(e[0],e[1],6,'amber',.75); }
-    else for(let k=0;k<Math.round(L/3);k++){ const f=(k+.5)/Math.round(L/3), x=p[0]+(q[0]-p[0])*f,z=p[1]+(q[1]-p[1])*f; W.put('rail',x,z,1,{ry:ry+(seed(x,z,4)-.5)*.05,rz:(seed(x,z,5)-.5)*.06,y:.98}); } }
-  const clear=(x,z,r)=>toRide(x,z)>r+1.9&&W.glowOn(x,z)[3]>r+1&&!colliderBlocked(x,z,r)&&!G.stones.some(t=>Math.hypot(t.x-x,t.z-z)<r+.7)&&[G.gap,G.gapOut,G.backGap,G.backGapOut].every(g=>!g||Math.hypot(g[0]-x,g[1]-z)>r+2.6);
-  // one angel within, and as many again as will stand without
-  let set=0; for(let i=0;i<60&&set<2;i++){ const a=seed(i,1,1)*TAU,q=5+seed(i,2,1)*6,x=cx+C3(a)*q,z=cz+S3(a)*q; if(z>cz-1&&Math.hypot(x-cx,z-cz-4)>3.4&&clear(x,z,1.3)){ put('angel',x,z,set?.72:.95,{ry:Math.atan2(G.gapOut[0]-x,G.gapOut[1]-z),y:0}); halos.push([x,4,z,1.6,'cyan']); set++; } }
-  let n=0; for(let i=0;i<620&&n<96;i++){ const a=seed(i,3,1)*TAU,q=17.4+seed(i,4,1)*25,x=cx+C3(a)*q,z=cz+S3(a)*q, r=seed(i,5,1), kind=q<22?(r<.6?'stone1':r<.8?'stone2':r<.92?'tomb':'stone3'):(r<.42?'stone1':r<.7?'stone2':r<.86?'stone3':r<.97?'tomb':'angel'), w={stone1:.5,stone2:.6,stone3:1.1,tomb:1.4,angel:1.5}[kind]; if(inPlace(x,z,w)||steep(x,z,1.5)>.4||terrainAt(x,z)<-.1||!clear(x,z,w))continue;
-    put(kind,x,z,kind==='stone1'?1.05+.3*r:kind==='stone2'?1+.4*seed(i,6,1):1,{ry:-.35+(seed(i,7,1)-.5)*.5,rx:(seed(i,8,1)-.5)*.22,rz:(seed(i,9,1)-.5)*.26}); if(kind==='tomb'){ W.glowAt(x,z,3,'cyan',.35); halos.push([x,1.1+terrainAt(x,z),z,1.4,'green']); } if(n%5===0){ const X=x+.55,Z=z+.7; W.put('candles',X,Z,1); flames.push([X,Z,.3]); W.glowAt(X,Z,2.6,'amber',.6); } n++; }
-  G.stones.forEach((t,i)=>{ if(i%3===0){ const x=t.x+S3(t.ry)*.45,z=t.z+C3(t.ry)*.45; W.put('candles',x,z,.9,{y:0}); flames.push([x,z,.25]); W.glowAt(x,z,2.8,'amber',.7); } });
-  for(let i=0,k=0;i<80&&k<6;i++){ const a=seed(i,11,1)*TAU,q=18+seed(i,12,1)*9,x=cx+C3(a)*q,z=cz+S3(a)*q; if(!inPlace(x,z,1)&&clear(x,z,1.6)){ W.put('hand',x,z,.85+.4*seed(i,13,1),{}); addCollider(x,z,.7); k++; } }
-  beams.push([cx+3,cz+6,2.6,1.1],[cx-7,cz-2,1.8,.8]); W.report={graves:n}; }
-
-// ---------- the Rain Oath ----------
-{ const [mx,mz]=RAIN.at(RAINOATH.mereS,0), R=RAINOATH.mereR, wet=RAINOATH.level; let k=0;
-  for(let i=0;i<11;i++){ const a=i/11*TAU+.15,x=mx+C3(a)*(R+4),z=mz+S3(a)*(R+4); if(W.glowOn(x,z)[3]<2.6||colliderBlocked(x,z,1.4))continue; put('menhir',x,z,1.45+.55*seed(x,z,1),{ry:-a+(seed(x,z,2)-.5)*.3,rz:(seed(x,z,3)-.5)*.16}); W.glowAt(x-C3(a)*1.6,z-S3(a)*1.6,5,'cyan',.7); halos.push([x-C3(a)*1.3,3.6,z-S3(a)*1.3,2.4,'cyan'],[x+C3(a)*1.3,3.6,z+S3(a)*1.3,2.4,'cyan']); k++;
-    const b=a+TAU/22,X=mx+C3(b)*(R+1.6),Z=mz+S3(b)*(R+1.6); if(W.glowOn(X,Z)[3]>2.2)put(i%3?'cyan':'violet',X,Z,.65+.5*seed(X,Z,2),{ry:b}); }
-  for(let i=0;i<46;i++){ const a=i/46*TAU+seed(i,1,2)*.1,q=R-1.6+seed(i,2,2)*2,x=mx+C3(a)*q,z=mz+S3(a)*q; if(W.glowOn(x,z)[3]>1.4)W.put('reeds',x,z,.75+.5*seed(i,3,2),{y:wet-.05}); }
-  for(let i=0;i<20;i++){ const a=seed(i,4,2)*TAU,q=9+seed(i,5,2)*9,x=mx+C3(a)*q,z=mz+S3(a)*q; if(terrainAt(x,z)<wet-.15&&Math.hypot(x-RAIN.cx,z-RAIN.cz)>7.4){ const [sx,sz]=RAIN.at(-15,0), l=Math.hypot(sx-RAIN.cx,sz-RAIN.cz), off=Math.abs((x-RAIN.cx)*(sz-RAIN.cz)-(z-RAIN.cz)*(sx-RAIN.cx))/l; if(off>2.4)W.put('lilies',x,z,.9+.7*seed(i,6,2),{y:wet+.03}); } }
-  for(let i=0,c=0;i<50&&c<6;i++){ const a=seed(i,7,2)*TAU,q=R+9+seed(i,8,2)*6,x=mx+C3(a)*q,z=mz+S3(a)*q; if(W.glowOn(x,z)[3]>3.6&&toRide(x,z)>5&&!colliderBlocked(x,z,2)){ W.put('willow',x,z,.95+.35*seed(i,9,2)); addCollider(x,z,.9); c++; } }
-  beams.push([RAIN.cx,RAIN.cz,3.4,1.9]); for(let s=RAINOATH.causeS0+1.5;s<RAINOATH.causeS1;s+=3.6)both(q=>{ const [x,z]=RAIN.at(s,q*1.28); W.put('candles',x,z,.8,{y:.7}); flames.push([x,z,1.0,1]); }); W.report.oath=k; }
-
-// ---------- pond, stones, the Fallen Hall ----------
-for(let i=0;i<34;i++){ const a=i/34*TAU,q=POND.r-.6+seed(i,1,3)*2,x=POND.x+C3(a)*q,z=POND.z+S3(a)*q; if(W.glowOn(x,z)[3]>1.6&&terrainAt(x,z)<.3)W.put('reeds',x,z,.8+.5*seed(i,2,3),{y:Math.max(POND.level-.1,terrainAt(x,z)-.1)}); if(i<13){ const b=seed(i,3,3)*TAU,r=4+seed(i,4,3)*10; W.put('lilies',POND.x+C3(b)*r,POND.z+S3(b)*r,1+.7*seed(i,5,3),{y:POND.level+.03}); } }
-for(let i=0,k=0;i<60&&k<7;i++){ const a=seed(i,6,3)*TAU,q=POND.r+5+seed(i,7,3)*8,x=POND.x+C3(a)*q,z=POND.z+S3(a)*q; if(!inPlace(x,z,2)&&W.glowOn(x,z)[3]>4&&!colliderBlocked(x,z,1.5)&&terrainAt(x,z)>0){ put(['parasol','willow','bell','giant'][k%4],x,z,.8+.4*seed(i,8,3)); if(k%4===1)addCollider(x,z,.8); k++; } }
-beams.push([-346,314,2.8,1]);
-for(let i=0;i<16;i++){ const a=i/16*TAU,x=330+C3(a)*13.5,z=330+S3(a)*13.5; if(W.glowOn(x,z)[3]>1.4&&!colliderBlocked(x,z,.6))put('troop',x,z,.7+.5*seed(i,1,4)); } beams.push([330,330,3,1.2]); W.glowAt(330,330,14,'violet',.4);
-
-// ---------- by the track ----------
-const track=(a,q)=>[C3(a)*(WILD_TRACK_R+q),S3(a)*(WILD_TRACK_R+q)]; let made={};
-for(const [deg,kind,q] of[[24,'arch',0],[118,'arch',0],[205,'arch',0],[292,'arch',0],[66,'fountain',8.5],[158,'fountain',8.5],[247,'fountain',8.5],[338,'fountain',8.5]])for(let i=0;i<14;i++){ const a=(deg+(i%2?-1:1)*Math.ceil(i/2)*1.6)*Math.PI/180,[x,z]=track(a,q);
-  if(kind==='arch'){ const ends=[-5.8,5.8].map(e=>track(a,e)); if(ends.some(([u,v])=>inWildClearing(u,v,2)||steep(u,v,2)>.22||W.glowOn(u,v)[3]<2.6||toRide(u,v)<3.4)||Math.abs(terrainAt(...ends[0])-terrainAt(...ends[1]))>1.2)continue; for(const [u,v] of ends){ fell(u,v,4); addCollider(u,v,1.35); } W.put('arch',x,z,1.04,{ry:-a,y:Math.min(...ends.map(e=>terrainAt(...e)))-.35}); beams.push([x,z,2.4,.9]); }
-  else { if(inWildClearing(x,z,4)||steep(x,z,2.5)>.3||W.glowOn(x,z)[3]<4.4)continue; fell(x,z,6); put('fountain',x,z,1,{ry:-a-Math.PI/2}); W.glowAt(x,z,7,'cyan',.85); halos.push([x,terrainAt(x,z)+2.4,z,3.2,'cyan']); }
-  made[kind]=(made[kind]||0)+1; break; }
-
-// ---------- and through the wood at large ----------
-{ let n=0; const RINGS=[[402,430],[430,475],[475,555]]; for(let i=0;i<1500;i++){ const a=seed(i,1,6)*TAU, band=RINGS[i%3], q=band[0]+seed(i,2,6)*(band[1]-band[0]), x=C3(a)*q,z=S3(a)*q, r=seed(i,3,6), near=i%3===0;
-    // giants keep to their own hollows, each with one colour of light
-    const hollow=terrainNoise(x*.024+40,z*.024-17), kind=hollow>.2?(r<.3?'parasol':r<.45?'cyan':r<.75?'troop':r<.86?'log':'rocks'):hollow<-.22?(r<.28?'giant':r<.46?'bell':r<.8?'troop':r<.92?'log':'rocks'):hollow>.02?(r<.12?'violet':r<.3?'menhir':r<.6?'rocks':r<.8?'log':'troop'):(r<.1?'bell':r<.4?'log':r<.7?'rocks':'troop');
-    const big={parasol:1,giant:1.1,bell:.9}[kind]; if(near&&big&&r>.2)continue; const s=big?.55+1.0*Math.pow(seed(i,4,6),1.6):kind==='menhir'?.6+.7*seed(i,4,6):.65+.7*seed(i,4,6), w=(big?big*1.6:{log:2.6,rocks:1.5,menhir:1.1,troop:.5}[kind]||1.2)*s;
-    if(axis(x,z,w)||!free(x,z,w))continue; const ry=seed(i,5,6)*TAU; put(kind,x,z,s,{ry,rz:kind==='menhir'?(seed(i,6,6)-.5)*.3:0}); if(kind==='log')for(const e of[-2.6,-.9,.9,2.6])addCollider(x+C3(ry)*e*s,z-S3(ry)*e*s,.5*s); if(big&&s>.9)for(let k=0;k<3;k++){ const b=ry+k*2.1,u=x+C3(b)*3*s,v=z+S3(b)*3*s; if(free(u,v,.5))put('troop',u,v,.7+.4*seed(i,7+k,6)); } if(seed(i,8,6)<.1)beams.push([x+3,z+3,1.6+seed(i,9,6)*1.6,.7]); n++; }
-  Object.assign(W.report,{strewn:n,...made,halos:halos.length,beams:beams.length,flames:flames.length}); }
+W.halos=VANETH.halos;
+W.flames=VANETH.flames;
+W.beams=VANETH.beams;
+const place={model:W.put,light:W.glowAt,solid:addCollider};
+W.report={halos:W.halos.length,flames:W.flames.length,beams:W.beams.length};
+for(const [op,...args] of VANETH.wood){
+  place[op](...args);
+  if(op==='model')W.report[args[0]]=(W.report[args[0]]||0)+1;
+}

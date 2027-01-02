@@ -10,7 +10,7 @@
     "dist": "electron-builder --win --x64",
     "dist:dir": "electron-builder --win --x64 --dir",
     "dist:portable": "electron-builder --win portable --x64",
-    "audit": "node ../tools/check-parse.js && node ../tools/test-resume.js && node ../tools/test-slots.js && node ../tools/audit-source.js && node ../tools/audit-dom.js && node ../tools/audit-dead.js && node ../tools/audit-comments.js && node ../tools/test-switch-frames.js && node ../tools/test-switch-b9.js && node ../tools/test-bluetooth-pairing.js && node ../tools/test-lorax-connection.js && node ../tools/test-puffco.js",
+    "audit": "node ../tools/check-parse.js && node ../tools/test-resume.js && node ../tools/test-slots.js && node ../tools/test-map.js && node ../tools/audit-source.js && node ../tools/audit-dom.js && node ../tools/audit-dead.js && node ../tools/audit-comments.js && node ../tools/test-switch-frames.js && node ../tools/test-switch-b9.js && node ../tools/test-bluetooth-pairing.js && node ../tools/test-lorax-connection.js && node ../tools/test-puffco.js",
     "audit:all": "npm run audit && node ../variants/build-variants.js && node ../tools/check-variants.js"
   },
   "build": {
