@@ -27,7 +27,7 @@ L.newLife=(seed,heir)=>{
     grafts:{},runes:{},spells:{},spoken:0,ready:null,clues:{},
     slag:0,rumours:[],log:[],counts:{fish:0,houses:0,graves:0,jobs:0,sold:0,dice:0,leaf:0,shops:0},best:{fish:null},
     mate:null,seat:false,over:null,heir:heir||0,flags:{}};
-  L.grow(); L.market.begin();
+  L.grow(); L.workshops.start(); L.market.begin();
   L.note('You died on the north road, in the rain, and the Cold Assay brought you back. They have sent the bill: '+L.BILL+' cinders, first reckoning on day 5.');
   return S;
 };
@@ -38,9 +38,10 @@ L.save=()=>{ if(!S)return; try{ lifeStorage().setItem(L.KEY,JSON.stringify(S)); 
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v), tidy=(m,ok=()=>true)=>{ for(const k in m)if(!Number.isFinite(m[k])||!ok(k,m[k]))delete m[k]; };
 function fit(t,v,strict){ if(v===undefined)return t; if(t===null||t===undefined)return v; if(typeof t==='number')return Number.isFinite(v)?v:v===null||strict?t:v; if(Array.isArray(t))return Array.isArray(v)?v:t;
   if(typeof t==='object'){ if(!plain(v))return t; for(const k in t)v[k]=fit(t[k],v[k],strict); return v; } return v===null||strict&&typeof v==='object'?t:v; }
-L.mend=raw=>{ L.newLife(Number.isFinite(raw.seed)?raw.seed:1,Number.isFinite(raw.heir)?raw.heir:0); const whole=S, own=new Set(Object.keys(L.FRESH)); whole.sat={}; if(!Number.isFinite(raw.peak))delete raw.peak; for(const k in whole)raw[k]=raw[k]===undefined?whole[k]:fit(whole[k],raw[k],!own.has(k)); S=raw; const s=S;
+L.mend=raw=>{ const firstWorkshopDay=!raw.workshops?.since; L.newLife(Number.isFinite(raw.seed)?raw.seed:1,Number.isFinite(raw.heir)?raw.heir:0); const whole=S, own=new Set(Object.keys(L.FRESH)); whole.sat={}; if(!Number.isFinite(raw.peak))delete raw.peak; for(const k in whole)raw[k]=raw[k]===undefined?whole[k]:fit(whole[k],raw[k],!own.has(k)); S=raw; const s=S;
   s.coin=Math.max(0,Math.round(s.coin)); s.day=Math.max(1,Math.round(s.day)); s.watch=L.clamp(Math.round(s.watch),0,3); const real=(id,n)=>!!L.item(id)&&n>0; tidy(s.sat,real); tidy(s.stash,real); for(const m of [s.heat,s.standing,s.age,s.scrip,s.mk.x])tidy(m);
   for(const k of ['jobs','crew','carts','beetles'])s[k]=s[k].filter(plain); s.jobs=s.jobs.filter(j=>j.kind&&j.title); s.log=s.log.filter(q=>q&&typeof q.m==='string'); s.rumours=s.rumours.filter(q=>q!==null);
+  if(firstWorkshopDay){ delete s.workshops.since; L.workshops.start(); }
   const door=k=>!W||!W.door||!!W.door(k); for(const k in s.deeds){ if(!plain(s.deeds[k])||!door(k)){ delete s.deeds[k]; continue; } if(s.deeds[k].stash)tidy(s.deeds[k].stash,real); } if(s.home&&!s.deeds[s.home])s.home=null; s.jobs=s.jobs.filter(j=>!j.door||door(j.door)); return s; };
 L.load=()=>{ let raw=null; try{ raw=JSON.parse(lifeStorage().getItem(L.KEY)||'null'); }catch{} if(!plain(raw)||raw.v!==1||!plain(raw.sat)||!plain(raw.mk))return false;
   try{ L.mend(raw); L.grow(); return true; }catch(e){ console.error(e); S=null; return false; } };

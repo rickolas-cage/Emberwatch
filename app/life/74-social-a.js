@@ -86,6 +86,10 @@ L.soc=(()=>{
   // ---- what they remember of you
   // [how it is put in the book, in their own words, how bad, does it get about]
   const MEM={
+    broker:['You helped them work together.','We still use both sets of tools. You were right about that.',.9],
+    side:['You spoke up for them.','You stood by me. I won’t forget it.',.7],
+    passedOver:['You took the other side.','I took my name off the sign after that.',-.7],
+    apprentice:['You worked a shift together.','I kept your apron on its peg.',.4],
     supper:['You ate together.','I had to ask them to leave the lamps on. We were still talking.',.55],
     shareplate:['You shared the last plate.','I remember what you did with that last helping. So does the cook.',.9],
     coldplate:['You missed supper.','I kept your place until they needed the chair.',-.6],
@@ -118,6 +122,9 @@ L.soc=(()=>{
   // Three tellings of each: what happened, what they heard, and what it has become. w: what
   // hearing it does to how somebody feels about {a}. juicy: how fast it travels.
   const FACTS={
+    lostwages:{w:0,juicy:1,t:['{a} found the wage box empty','{a} lost a week’s wages to thieves','{a} has put a price on a thief’s head']},
+    partners:{w:0,juicy:.8,t:['{a} and {b} are sharing a workbench','{a} and {b} have gone into business together','{a} and {b} are buying the whole street']},
+    splitwork:{w:0,juicy:1,t:['{a} and {b} have parted ways at work','{a} and {b} split their tools right down the middle','{a} owes {b} half an anvil']},
     robbed:  {w:-15,juicy:1,t:['{a} went through {b}’s drawers while {b} was asleep','{a} emptied every house in {b}’s street in one night','{a} robbed {b} with the help of a trained goose, and the goose gave the orders']},
     pocket:  {w:-9,juicy:.7,t:['{a} had a hand in {b}’s pocket','{a} took {b}’s purse, belt and one glove','{a} stole {b}’s trousers in the open street, and {b} thanked them']},
     leaned:  {w:-12,juicy:.8,t:['{a} frightened a debt out of {b}','{a} held {b} upside down until the money came out','{a} ate a letter in front of {b}, slowly, and {b} paid']},

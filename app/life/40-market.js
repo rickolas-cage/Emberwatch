@@ -87,7 +87,7 @@ L.market=(()=>{
   const fresh=id=>{ const it=L.item(id), a=S.age[id]||0; return it.cat==='fish'?Math.max(.12,1-.3*a):it.cat==='organ'?Math.max(.15,1-.22*a):1; };
   const value=id=>{ const it=L.item(id); if(!it)return 0; if(it.cat==='mask'||it.cat==='brew')return it.base*.7; if(it.cat==='tool')return (it.price||0)*.5; const own=L.GOODS[id]?0:(L.unit(S.seed,S.day,id)-.5)*.16; return it.base*Math.exp(x(id)+own); };
   const scrip=id=>L.SCRIP[id].base*Math.exp(S.mk.x['s_'+id]||0);
-  const wardK=(ward,id)=>{ const w=L.wardOf(ward), it=L.item(id); return (w.cheap.includes(it.cat)?.83:w.dear.includes(it.cat)?1.2:1)*(1+(L.unit(S.seed,S.day,ward,it.cat)-.5)*.1); };
+  const wardK=(ward,id)=>{ const w=L.wardOf(ward), it=L.item(id); return L.workshops.rate(ward,it.cat)*(w.cheap.includes(it.cat)?.83:w.dear.includes(it.cat)?1.2:1)*(1+(L.unit(S.seed,S.day,ward,it.cat)-.5)*.1); };
   // How much money it takes to move a price. The market takes you more
   // seriously as you do.
   const depth=()=>1100+S.day*30+L.rank()*1000;

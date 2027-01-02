@@ -43,7 +43,7 @@ const UI=(()=>{
   function open(o){ cur=o; cur.tab=o.tab||(o.tabs&&o.tabs[0][0]); document.exitPointerLock?.(); P.clearKeys(); panel.classList.add('open'); panel.classList.toggle('small',!!o.small); panel.querySelector('.lp-x').style.display=o.locked?'none':''; draw(true); }
   // The ledger has more pages than anybody could find at a glance, so it is kept
   // under five ribbons. A page nobody has filed goes under the last of its kind.
-  const RIBBONS=[['Self','satchel body signs marks dreams'],['Work','work hands heists glass prices'],['City','map wards people news clapper council sky'],['Home','home doors pets mounts'],['Play','cards music']].map(([n,ids])=>[n,ids.split(' ')]), kept={};
+  const RIBBONS=[['Self','satchel body signs marks dreams'],['Work','work hands heists glass prices'],['City','map workshops wards people news clapper council sky'],['Home','home doors pets mounts'],['Play','cards music']].map(([n,ids])=>[n,ids.split(' ')]), kept={};
   const ribbonOf=id=>{ const i=RIBBONS.findIndex(r=>r[1].includes(id)); return i<0?2:i; };
   function ribbons(c){ const now=ribbonOf(c.tab); kept[now]=c.tab; const of=RIBBONS.map((r,i)=>c.tabs.filter(t=>ribbonOf(t[0])===i).sort((a,b)=>(r[1].indexOf(a[0])+99)%99-(r[1].indexOf(b[0])+99)%99));
     return '<div class="lp-rib">'+RIBBONS.map((r,i)=>'<button type="button" data-do="ribbon" data-a="'+i+'" class="'+(i===now?'on':'')+'">'+r[0]+'</button>').join('')+'</div><div class="lp-sub">'+of.map((list,i)=>list.map(([id,n])=>'<button type="button" data-do="tab" data-a="'+id+'" class="'+(id===c.tab?'on':'')+(i===now?'':' away')+'">'+n+'</button>').join('')).join('')+'</div>'; }

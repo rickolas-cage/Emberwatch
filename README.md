@@ -79,6 +79,29 @@ Choose **Begin a life there** to play with relationships, money and the Watch.
   buys them at the Back of the Moon. Selling one costs you the owner's
   company until you make amends.
 
+## Ward workshops
+
+In a life, press **I → City → Workshops** to mark a stall on the map.
+Try **The Penny Oven** outside the Cinder and Keg in Cinder Market first.
+Walk up to the stall and press **E** to visit (**F** if another action comes
+first). Mira and Old Vey each have a use for the last bake. Hear them both.
+Bring a loaf of bread if you want to feed the lane and fill the orders.
+
+Two stalls open on your first day with workshops. The wheelwright, printer
+and weavers arrive over the next three mornings. Each pair settles its own
+dispute after two mornings if you leave them to it. Ask the keepers how
+things turned out. News also travels through town.
+
+- Work one shift a day. Three shifts at the same bench double your base pay
+  there and let you bring estranged keepers back together with supplies.
+  Check the ledger for the workshop paying extra for a delivery that day.
+- Partners take turns at the counter. Their trade gets a 10% discount in
+  that ward. The change applies to both buying and selling.
+- During the Still Hours, crouch with **C** and visit a settled workshop
+  to inspect its wage box. Each box can be robbed once. Witnesses can
+  report you. The workshop shuts and its local trade costs 15% more
+  than usual until someone replaces the 16 missing cinders.
+
 ## Save slots
 
 Open **Save slots** from the title screen or **Settings → World**. Your
